@@ -8,7 +8,8 @@
  *   `readline/promises`, plus a JSON subpath (bundled);
  * - `linked-pkg`, an ESM package linked into `node_modules` from outside it
  *   (a directory junction / symlink, as `npm link` and workspaces make);
- * - `cjs-pkg` (loaded with `require()`) and `cjs-default-pkg` (a tsc-style
+ * - `cjs-pkg` (loaded with `require()`; it requires a built-in and, by a
+ *   run-time name, `dyn-dep`) and `cjs-default-pkg` (a tsc-style
  *   `__esModule` default export), both CommonJS (bundled);
  * - `mainfield-pkg` (a `module` field and no `main`; Node takes index.js) and
  *   `ts-src-pkg` (ships TS source; bundled);
@@ -105,8 +106,16 @@ const files: Record<string, string> = {
   }),
   'node_modules/cjs-pkg/index.js': [
     "const fs = require('fs');",
-    "module.exports = { cjs: 'cjs-value', cjsFs: typeof fs.readFileSync };",
+    // A name esbuild can't see while bundling: required at run time.
+    "const dynName = 'dyn-dep';",
+    'const { dyn } = require(dynName);',
+    "module.exports = { cjs: 'cjs-value', cjsFs: typeof fs.readFileSync, dyn };",
   ].join('\n'),
+  'node_modules/dyn-dep/package.json': json({
+    name: 'dyn-dep',
+    main: 'index.js',
+  }),
+  'node_modules/dyn-dep/index.js': "module.exports = { dyn: 'dyn-value' };",
   // No `main`, only a bundler `module` field: Node loads index.js.
   'node_modules/mainfield-pkg/package.json': json({
     name: 'mainfield-pkg',
@@ -158,11 +167,13 @@ const files: Record<string, string> = {
     "import { tsSrc } from 'ts-src-pkg';",
     // An enum can't be type-stripped: Node must compile this module.
     "enum Kind { Compiled = 'compiled' }",
-    'declare const require: (id: string) => { cjs: string; cjsFs: string };',
-    "const { cjs, cjsFs } = require('cjs-pkg');",
+    'declare const require: (id: string) => {',
+    '  cjs: string; cjsFs: string; dyn: string;',
+    '};',
+    "const { cjs, cjsFs, dyn } = require('cjs-pkg');",
     'export default {',
     '  marker, json: data.json, linked, cjsDefault: cjsDefault(),',
-    '  helper, jsAlias, mjs, dual, local, rel, cjs, cjsFs, field, tsSrc,',
+    '  helper, jsAlias, mjs, dual, local, rel, cjs, cjsFs, dyn, field, tsSrc,',
     '  kind: Kind.Compiled, fs: typeof readFileSync,',
     '};',
   ].join('\n'),

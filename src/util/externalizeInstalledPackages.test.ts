@@ -3,9 +3,11 @@
  * installed ESM packages to Node. Runs esbuild in-process and reads the
  * output.
  */
-import { rmSync } from 'node:fs';
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
-import { build, type BuildOptions } from 'esbuild';
+import { build, type BuildOptions, context } from 'esbuild';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import {
@@ -97,13 +99,57 @@ describe('externalizeInstalledPackages', () => {
   });
 
   it('defines require for bundled CommonJS, keeping any caller banner', async () => {
-    expect(output).toContain('const require = __getdotenvCreateRequire(');
+    // Based on the entry file, so run-time requires resolve from its folder.
+    expect(output).toMatch(
+      /const require = __getdotenvCreateRequire\("file:\/\/\/.*\/entry\.ts"\);/,
+    );
     const out = await compile({
       stdin: { contents: 'export {};', resolveDir: fx.root },
       banner: { js: '// caller banner' },
     });
     expect(out).toContain('// caller banner');
-    expect(out).toContain('__getdotenvCreateRequire');
+    // No entry file (stdin): the output file is the base.
+    expect(out).toContain('__getdotenvCreateRequire(import.meta.url)');
+  });
+
+  it('resolves a relative entry against absWorkingDir for the require base', async () => {
+    const out = await compile({
+      entryPoints: ['entry.ts'],
+      absWorkingDir: fx.root,
+    });
+    expect(out).toContain(
+      JSON.stringify(pathToFileURL(path.join(fx.root, 'entry.ts')).href),
+    );
+  });
+
+  it('rereads package.json on each rebuild of a context', async () => {
+    const pkgJson = path.join(
+      fx.root,
+      'node_modules',
+      'mjs-pkg',
+      'package.json',
+    );
+    const original = readFileSync(pkgJson, 'utf8');
+    const ctx = await context({
+      stdin: { contents: "export * from 'mjs-pkg';", resolveDir: fx.root },
+      bundle: true,
+      platform: 'node',
+      format: 'esm',
+      write: false,
+      logLevel: 'silent',
+      plugins: [externalizeInstalledPackages()],
+    });
+    try {
+      const first = (await ctx.rebuild()).outputFiles[0]?.text ?? '';
+      expect(first).not.toContain('mjs-value');
+      // Renamed: no longer the package the specifier names, so bundled.
+      writeFileSync(pkgJson, original.replace('"mjs-pkg"', '"renamed-pkg"'));
+      const second = (await ctx.rebuild()).outputFiles[0]?.text ?? '';
+      expect(second).toContain('mjs-value');
+    } finally {
+      writeFileSync(pkgJson, original);
+      await ctx.dispose();
+    }
   });
 
   it('keeps a built-in as a node: import', () => {

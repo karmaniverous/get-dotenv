@@ -71,6 +71,7 @@ describe('loadModuleDefault: esbuild compile of a module importing packages', ()
       rel: 'rel-value',
       cjs: 'cjs-value',
       cjsFs: 'function',
+      dyn: 'dyn-value',
       field: 'main',
       tsSrc: 'ts-src-value',
       kind: 'compiled',

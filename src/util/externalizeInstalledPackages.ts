@@ -3,7 +3,7 @@
  * module's own code, and leave Node built-ins and installed ESM packages to
  * Node.
  */
-import type { Plugin } from 'esbuild';
+import type { BuildOptions, Plugin } from 'esbuild';
 import { readFileSync } from 'fs';
 import { isBuiltin } from 'module';
 import path from 'path';
@@ -82,13 +82,30 @@ const scopeOf = (
 };
 
 /**
- * Prepended to the bundle: bundled CommonJS code calls `require()` (for Node
- * built-ins, which stay external), and an ES module has no `require` of its
- * own.
+ * Prepended to the bundle: bundled CommonJS code calls `require()` at run
+ * time (Node built-ins, which stay external, and any `require(name)` esbuild
+ * can't resolve while bundling), and an ES module has no `require` of its own.
+ * It resolves from the single entry file, so from the config's own directory
+ * rather than the compiled cache; with no single file entry (stdin, several
+ * entries) it falls back to the output file.
  */
-const REQUIRE_BANNER =
-  "import { createRequire as __getdotenvCreateRequire } from 'node:module';\n" +
-  'const require = __getdotenvCreateRequire(import.meta.url);';
+const requireBanner = (opts: BuildOptions): string => {
+  const entries = opts.entryPoints;
+  const entry =
+    Array.isArray(entries) && entries.length === 1 ? entries[0] : undefined;
+  const base =
+    typeof entry === 'string'
+      ? JSON.stringify(
+          url.pathToFileURL(
+            path.resolve(opts.absWorkingDir ?? process.cwd(), entry),
+          ).href,
+        )
+      : 'import.meta.url';
+  return (
+    "import { createRequire as __getdotenvCreateRequire } from 'node:module';\n" +
+    `const require = __getdotenvCreateRequire(${base});`
+  );
+};
 
 /** Whether Node loads `file` as an ES module, given its package scope. */
 const isEsmFile = (file: string, scope: PackageScope): boolean => {
@@ -112,8 +129,10 @@ const nodeImportConditions = (): string[] =>
  * - `conditions`, so `exports` resolve as Node's `import` resolves them:
  *   `module-sync` where Node supports it, never esbuild's own `module`;
  * - `mainFields: ['main']`, as Node ignores a package's `module` field;
- * - a `banner` defining `require` (via `createRequire`), so bundled CommonJS
- *   code can `require()` Node built-ins.
+ * - a `banner` defining `require` (via `createRequire`, based on the entry
+ *   file), so bundled CommonJS code can `require()` Node built-ins and
+ *   run-time names. A caller's own banner follows it, so it must not start
+ *   with `#!` or declare `require`.
  *
  * Node's own `--conditions` and `--preserve-symlinks` flags are not applied.
  *
@@ -145,9 +164,13 @@ export const externalizeInstalledPackages = (): Plugin => ({
     opts.mainFields = ['main'];
     opts.banner = {
       ...opts.banner,
-      js: [REQUIRE_BANNER, opts.banner?.js].filter(Boolean).join('\n'),
+      js: [requireBanner(opts), opts.banner?.js].filter(Boolean).join('\n'),
     };
+    // Read once per build; cleared on each (re)build, e.g. under a context.
     const packageJsons = new Map<string, Record<string, unknown> | undefined>();
+    build.onStart(() => {
+      packageJsons.clear();
+    });
     build.onResolve({ filter: /.*/ }, async (args) => {
       if (args.pluginData === NESTED) return;
       const spec = args.path;
