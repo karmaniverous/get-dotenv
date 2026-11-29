@@ -2,11 +2,34 @@
 
 All notable changes to this project will be documented in this file.
 
+## [8.2.1](https://github.com/karmaniverous/get-dotenv/compare/v8.2.0...v8.2.1) - 2026-11-29
+
+### Bug Fixes
+
+- *(config)* Resolve run-time require from the entry file; clear the package.json cache per rebuild ([6d282db](https://github.com/karmaniverous/get-dotenv/commit/6d282dba807f446f2e34d29dde21f648ab63f88a))
+- *(config)* Let bundled CommonJS require built-ins; resolve main as Node does ([786f499](https://github.com/karmaniverous/get-dotenv/commit/786f4994b6b8d2788eaaebf6f82aa68c76cee33a))
+- *(config)* Leave only a package's own ESM files to Node when compiling a TS config ([7639031](https://github.com/karmaniverous/get-dotenv/commit/76390316313b5bdbd874790dc8df9e56240c05d7))
+- *(config)* Compile TS configs without bundling installed packages; print error causes ([d0fbb3f](https://github.com/karmaniverous/get-dotenv/commit/d0fbb3f78da5fa2d30a52a17571dc64e892453ee))
+- *(init)* Import node:readline/promises ([adfa047](https://github.com/karmaniverous/get-dotenv/commit/adfa0476d63d81133211015e732b448ce4f82977))
+
+### Documentation
+
+- Name every entry shape the require base falls back on; run-time require in the config guide ([a2d4e42](https://github.com/karmaniverous/get-dotenv/commit/a2d4e42baa41a5a2a80a380408771701ed8e4a71))
+- Name both compile attempts in the loader error; drop stale one-line wording ([4bc2aba](https://github.com/karmaniverous/get-dotenv/commit/4bc2aba2fd927294f2202a3f22da936bbb381a1f))
+
+### Testing
+
+- Give each worker its own bundled child loader ([27c3ece](https://github.com/karmaniverous/get-dotenv/commit/27c3ecee507b36a9d35e274562ff861dda04c5bc))
+
 ## [8.2.0](https://github.com/karmaniverous/get-dotenv/compare/v8.1.0...v8.2.0) - 2026-11-23
 
 ### Features
 
 - *(core)* Export the --vars pair parser ([15a9278](https://github.com/karmaniverous/get-dotenv/commit/15a927858589e0046297227ac52b8b918cb368fe))
+
+### Miscellaneous Tasks
+
+- Release v8.2.0 ([5827bfb](https://github.com/karmaniverous/get-dotenv/commit/5827bfb122af514e1aadebb0b028115d7795e452))
 
 ## [8.1.0](https://github.com/karmaniverous/get-dotenv/compare/v8.0.0...v8.1.0) - 2026-11-21
 
