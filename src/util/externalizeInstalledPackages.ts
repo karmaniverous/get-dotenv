@@ -86,8 +86,9 @@ const scopeOf = (
  * time (Node built-ins, which stay external, and any `require(name)` esbuild
  * can't resolve while bundling), and an ES module has no `require` of its own.
  * It resolves from the single entry file, so from the config's own directory
- * rather than the compiled cache; with no single file entry (stdin, several
- * entries) it falls back to the output file.
+ * rather than the compiled cache. With no single string entry (stdin,
+ * several entries, or an object or record `entryPoints`) it falls back to the
+ * output file.
  */
 const requireBanner = (opts: BuildOptions): string => {
   const entries = opts.entryPoints;
