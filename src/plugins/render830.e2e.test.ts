@@ -2,68 +2,19 @@
  * 8.3.0 Verification (#105): script arguments and `{{pkg/env/params}}`
  * placeholders through the shipped `getdotenv` host, with real children
  * (the baseline probe records each child's argv) and the platform's real
- * shells: bash on Linux, `powershell.exe` and `cmd.exe` on Windows.
+ * shells: bash on Linux; on Windows the default shell (`pwsh.exe` where it is
+ * installed, as on CI, else `powershell.exe`) and `cmd.exe`.
  */
 import { describe, expect, it } from 'vitest';
 
-import { runCase } from '@/test/baseline/harness';
-import type { CliCase } from '@/test/baseline/types';
-
-const isWin = process.platform === 'win32';
-
-// A value no shell may read: quotes, expansions, spaces, a trailing `\`.
-const HOSTILE = 'it\'s "q" $HOME $(echo x) `echo y` %PATH% a  b \\';
-
-const config = {
-  scripts: {
-    hello: 'node probe.mjs hello',
-    node: 'node probe.mjs should-not-run',
-    'deploy-preview': {
-      cmd: 'node probe.mjs push HEAD:refs/heads/preview/{{params.target}}',
-      params: ['target'],
-      shell: true,
-    },
-    'run-tool': {
-      cmd: '{{params.tool}} probe.mjs ran',
-      params: ['tool'],
-      shell: true,
-    },
-    'switch-release': 'node probe.mjs switch release/{{pkg.version}}',
-  },
-};
-
-const files = {
-  'package.json': JSON.stringify({
-    name: 'fixture',
-    private: true,
-    type: 'module',
-    version: '8.3.0',
-    n: 3,
-    b: true,
-    scripts: { 'build:watch': 'w' },
-  }),
-  'getdotenv.config.json': JSON.stringify(config),
-  '.env': 'APP=base\nX=a; echo b\n',
-  'pkgA/package.json': JSON.stringify({ version: '1.0.0' }),
-};
-
-let seq = 0;
-const run = (args: string[], extra: Partial<CliCase> = {}) =>
-  runCase({
-    kind: 'cli',
-    group: 'getdotenv',
-    host: 'getdotenv',
-    id: `#105 e2e ${String(seq++)}`,
-    source: '#105',
-    args,
-    files,
-    ...extra,
-    // Ambient, so dotenv expansion doesn't touch it.
-    env: { HOSTILE, ...extra.env },
-  });
-
-type Run = Awaited<ReturnType<typeof run>>;
-const argvs = (r: Run) => (r.children ?? []).map((c) => c.argv);
+import {
+  argvs,
+  defaultShells,
+  files,
+  HOSTILE,
+  isWin,
+  run,
+} from '@/test/support/render830Fixture';
 
 describe('8.3.0 scripts with arguments (#105)', () => {
   it('a script name resolves exactly as in 8.2.1 through cmd and batch', async () => {
@@ -162,26 +113,28 @@ describe('8.3.0 placeholders (#105)', () => {
     expect(argvs(r)[0]?.[0]).toMatch(/[\\/]/);
   });
 
-  it('a hostile value is one literal argument wherever it sits', async () => {
-    const sites = isWin
-      ? // powershell.exe: outside quotes, spliced, inside '…'.
-        "node probe.mjs {{env.HOSTILE}} pre{{env.HOSTILE}}post '{{env.HOSTILE}}'"
-      : 'node probe.mjs {{env.HOSTILE}} pre{{env.HOSTILE}}post \'{{env.HOSTILE}}\' "{{env.HOSTILE}}"';
-    const want = isWin
-      ? [HOSTILE, `pre${HOSTILE}post`, HOSTILE]
-      : [HOSTILE, `pre${HOSTILE}post`, HOSTILE, HOSTILE];
-    expect(argvs(await run(['-c', sites]))).toEqual([want]);
-    // Shell off: a token is one argument.
-    expect(
-      argvs(
-        await run([
-          '-S',
-          '-c',
-          'node probe.mjs {{env.HOSTILE}} "x {{env.APP}}"',
-        ]),
-      ),
-    ).toEqual([[HOSTILE, 'x base']]);
-  });
+  it.each(defaultShells)(
+    'a hostile value is one literal argument wherever it sits ($name)',
+    async ({ extra }) => {
+      const sites = isWin
+        ? // PowerShell: outside quotes, spliced, inside '…'.
+          "node probe.mjs {{env.HOSTILE}} pre{{env.HOSTILE}}post '{{env.HOSTILE}}'"
+        : 'node probe.mjs {{env.HOSTILE}} pre{{env.HOSTILE}}post \'{{env.HOSTILE}}\' "{{env.HOSTILE}}"';
+      const want = isWin
+        ? [HOSTILE, `pre${HOSTILE}post`, HOSTILE]
+        : [HOSTILE, `pre${HOSTILE}post`, HOSTILE, HOSTILE];
+      expect(argvs(await run(['-c', sites], extra))).toEqual([want]);
+      // Shell off: a token is one argument.
+      expect(
+        argvs(
+          await run(
+            ['-S', '-c', 'node probe.mjs {{env.HOSTILE}} "x {{env.APP}}"'],
+            extra,
+          ),
+        ),
+      ).toEqual([[HOSTILE, 'x base']]);
+    },
+  );
 
   it.runIf(isWin)('cmd.exe carries the value outside quotes', async () => {
     const r = await run([
@@ -218,13 +171,34 @@ describe('8.3.0 placeholders (#105)', () => {
     },
   );
 
-  it.runIf(isWin)('the Windows render errors fire', async () => {
-    // Positionals: the -c value would be dotenv-expanded, dropping `$x`.
-    const ps = await run(['cmd', 'node', 'probe.mjs', '$x{{env.APP}}'], {
-      mode: 'child',
-    });
-    expect(ps.exitCode).toBe(1);
-    expect(ps.children).toEqual([]);
+  it.runIf(isWin).each(defaultShells)(
+    'the PowerShell render error fires ($name)',
+    async ({ extra }) => {
+      // Positionals: the -c value would be dotenv-expanded, dropping `$x`.
+      const ps = await run(['cmd', 'node', 'probe.mjs', '$x{{env.APP}}'], {
+        ...extra,
+        mode: 'child',
+      });
+      expect(ps.exitCode).toBe(1);
+      expect(ps.children).toEqual([]);
+    },
+  );
+
+  // The documented names, without `.exe` (guides/shell.md).
+  it.runIf(isWin).each(['pwsh', 'powershell'])(
+    '--shell %s runs the command and renders for it',
+    async (shell) => {
+      const r = await run([
+        '--shell',
+        shell,
+        '-c',
+        'node probe.mjs {{env.HOSTILE}}',
+      ]);
+      expect(argvs(r)).toEqual([[HOSTILE]]);
+    },
+  );
+
+  it.runIf(isWin)('the cmd.exe render error fires', async () => {
     const cmdExe = await run(
       ['--shell', 'cmd.exe', '-c', 'node probe.mjs "{{env.HOSTILE}}"'],
       { mode: 'child' },
@@ -283,17 +257,22 @@ describe('8.3.0 batch per directory (#105)', () => {
 });
 
 describe('8.3.0 logs (#105)', () => {
-  it('--debug shows the command before rendering; GETDOTENV_DEBUG shows it rendered', async () => {
-    const r = await run(
-      ['--debug', 'cmd', 'node', 'probe.mjs', '{{env.APP}}'],
-      {
-        mode: 'child',
-        env: { GETDOTENV_DEBUG: '1' },
-      },
-    );
-    const out = `${r.stdout}\n${r.stderr}`;
-    expect(out).toContain("'node probe.mjs {{env.APP}}'");
-    // powershell.exe quotes the rendered word: 'base'.
-    expect(out).toMatch(/command: .node probe\.mjs '?base'?./);
-  });
+  it.each(defaultShells)(
+    '--debug shows the command before rendering; GETDOTENV_DEBUG shows it rendered ($name)',
+    async ({ extra, shell }) => {
+      const r = await run(
+        ['--debug', 'cmd', 'node', 'probe.mjs', '{{env.APP}}'],
+        {
+          ...extra,
+          mode: 'child',
+          env: { GETDOTENV_DEBUG: '1' },
+        },
+      );
+      const out = `${r.stdout}\n${r.stderr}`;
+      expect(out).toContain("'node probe.mjs {{env.APP}}'");
+      // PowerShell quotes the rendered word: 'base'.
+      expect(out).toMatch(/command: .node probe\.mjs '?base'?./);
+      expect((r.bag as { shell?: unknown } | undefined)?.shell).toBe(shell);
+    },
+  );
 });

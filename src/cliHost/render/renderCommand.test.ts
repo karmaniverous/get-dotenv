@@ -4,6 +4,7 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { osDefaultShell, shellKind } from '../shell';
 import { RenderError } from './placeholders';
 import { renderCommand } from './renderCommand';
 
@@ -232,8 +233,11 @@ describe('argv and string forms', () => {
   });
 
   it('shell: true is the OS default shell', () => {
+    // Windows PowerShell 5.1 gets the value's quotes in its argument (D68).
     const expected =
-      process.platform === 'win32' ? `'"s3cr3t value"'` : "'s3cr3t value'";
+      shellKind(osDefaultShell()) === 'powershell'
+        ? `'"s3cr3t value"'`
+        : "'s3cr3t value'";
     expect(renderCommand('echo {{env.SECRET}}', data, true)).toBe(
       `echo ${expected}`,
     );

@@ -4,7 +4,7 @@ title: Executing Shell Commands
 
 # Authoring Plugins: Executing Shell Commands
 
-For an overview of default shells and quoting across platforms, see [Shell execution behavior](../shell.md). The host normalizes `--shell` defaults to `/bin/bash` on POSIX and `powershell.exe` on Windows unless explicitly overridden, and CLI‑driven plugins should usually honor the root shell (with rare per‑script overrides).
+For an overview of default shells and quoting across platforms, see [Shell execution behavior](../shell.md). The host normalizes `--shell` defaults to `/bin/bash` on POSIX and, on Windows, `pwsh.exe` when it is on `PATH` or else `powershell.exe`, unless explicitly overridden, and CLI‑driven plugins should usually honor the root shell (with rare per‑script overrides).
 
 There are two distinct patterns for plugins that run shell commands:
 
@@ -276,7 +276,7 @@ Plugins should rely on the root shell setting unless a command itself requests a
 
 - Root `--shell` (global) is normalized by the host to a concrete default when enabled:
   - POSIX: `/bin/bash`
-  - Windows: `powershell.exe`
+  - Windows: `pwsh.exe` when it is on `PATH`, otherwise `powershell.exe`
 - Rare per‑script override: if you offer a scripts table and use the object form `{ cmd, shell }`, prefer `scripts[name].shell` over the root shell for that script only. This is appropriate for CLI‑driven, arbitrary‑command plugins (cmd/batch‑like). It is uncommon elsewhere.
 - Discouraged: a per‑plugin `shell` option. Use the root shell and the rare per‑script override instead.
 

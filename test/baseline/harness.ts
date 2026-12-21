@@ -35,6 +35,8 @@ import { formatWithOptions } from 'node:util';
 
 import { execa } from 'execa';
 
+import { windowsPowerShellEnv } from '@/test/support/windowsPowerShell';
+
 import { takeAwsCalls } from './awsStub';
 import { resetBag, takeBag } from './bagRecorder';
 import { hosts } from './hosts';
@@ -182,7 +184,9 @@ const caseEnv = (c: BaselineCase, dir: string): NodeJS.ProcessEnv => {
   env.BASELINE_AMBIENT = 'ambient-value';
   env.AWS_CONFIG_FILE = path.join(dir, '.aws-none', 'config');
   env.AWS_SHARED_CREDENTIALS_FILE = path.join(dir, '.aws-none', 'credentials');
-  return { ...env, ...(c.env ?? {}) };
+  const ambient =
+    c.windowsPowerShell === true ? windowsPowerShellEnv(env) : env;
+  return { ...ambient, ...(c.env ?? {}) };
 };
 
 /** Replace the contents of process.env in place. */

@@ -12,6 +12,7 @@ vi.mock('./execShellCommandBatch', () => ({
 }));
 
 import { createCli } from '@/src/cli';
+import { osDefaultShell } from '@/src/cliHost/shell';
 
 import { batchPlugin } from './index';
 import type { BatchPluginOptions } from './types';
@@ -62,6 +63,22 @@ describe('runBatch', () => {
     });
   });
 
+  it.each([
+    [['--shell', '/bin/sh'], false, '/bin/sh'],
+    [['--shell', '/bin/sh'], '/bin/zsh', '/bin/sh'],
+    // No named root shell: true stays the OS default.
+    [['--shell-off'], '/bin/zsh', true],
+  ] as const)(
+    "a script's shell: true follows the root shell %j, not the plugin shell %s (D73)",
+    async (root, pluginShell, want) => {
+      await run([...root, 'batch', 'w'], {
+        shell: pluginShell,
+        scripts: { w: { cmd: 'x', shell: true } },
+      });
+      expect(lastRequest()).toMatchObject({ command: 'x', shell: want });
+    },
+  );
+
   it('with the shell off, a node -e positional keeps its code as one token', async () => {
     await run(['batch', 'node', '-e', 'console.log(1)'], { shell: false });
     expect(lastRequest()).toMatchObject({
@@ -83,7 +100,8 @@ describe('runBatch', () => {
     expect(lastRequest()).toMatchObject({
       command: 'echo {{params.t}}',
       params: { t: 'bali' },
-      shell: true,
+      // shell: true follows the root shell, here the OS default (D73).
+      shell: osDefaultShell(),
     });
   });
 

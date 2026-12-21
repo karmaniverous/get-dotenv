@@ -11,7 +11,7 @@ import {
   type GetDotenvCliPublic,
   readMergedOptions,
 } from '@/src/cliHost';
-import { attempt, resolveRun } from '@/src/cliHost/commandRun';
+import { attempt, followRootShell, resolveRun } from '@/src/cliHost/commandRun';
 import { propagateExitCode } from '@/src/cliHost/exitCode';
 
 import type { BatchPlugin } from '.';
@@ -62,7 +62,11 @@ export const runBatch = async (
   const { logger } = merged;
   const cfg = plugin.readConfig<BatchPluginConfig>(cli);
   const scripts = pluginOpts.scripts ?? cfg.scripts ?? merged.scripts;
-  const shell = pluginOpts.shell ?? cfg.shell ?? merged.shell ?? false;
+  // A plugin `shell: true` follows the root shell (D73).
+  const shell = followRootShell(
+    pluginOpts.shell ?? cfg.shell ?? merged.shell ?? false,
+    merged.shell,
+  );
   const base = batchSettings(merged, cfg, flags);
   const globs =
     typeof flags.globs === 'string' ? flags.globs : (cfg.globs ?? '*');
@@ -92,7 +96,7 @@ export const runBatch = async (
     logger.error('No command provided. Use --command or --list.');
     process.exit(1);
   }
-  const found = attempt(() => resolveRun(scripts, input, shell));
+  const found = attempt(() => resolveRun(scripts, input, shell, merged.shell));
   if (!found.ok) {
     logger.error(found.message);
     propagateExitCode(1);

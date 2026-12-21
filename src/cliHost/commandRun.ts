@@ -19,20 +19,36 @@ export interface CommandRun {
   command: string | readonly string[];
   /** The bound script params; `{}` for a typed command. */
   params: Record<string, string>;
-  /** The effective shell: the script's own, else the preference. */
+  /** The effective shell: the script's own (D73), else the preference. */
   shell: string | boolean;
   /** Whether the input named no script. */
   typed: boolean;
 }
 
 /**
- * Look up the command an input names, with its effective shell, as
- * `resolveScript` and `resolveShell` do: an object script's own `shell`
- * (no shell when it has none), else the preference.
+ * A `shell: true` in a script entry or plugin config means the root shell
+ * when that is named, else the OS default (D73). A named shell and `false`
+ * are kept.
+ *
+ * @param shell - The entry's own shell setting.
+ * @param root - The root shell (the preference).
+ */
+export const followRootShell = (
+  shell: string | boolean,
+  root: string | boolean | undefined,
+): string | boolean =>
+  shell === true && typeof root === 'string' ? root : shell;
+
+/**
+ * Look up the command an input names, with its effective shell: an object
+ * script's own `shell` (no shell when it has none; `true` follows the root
+ * shell when that is named, D73), else the preference.
  *
  * @param scripts - The scripts table.
  * @param input - The command as typed: a string or argv.
  * @param shell - The shell preference.
+ * @param root - The root shell a script's `shell: true` follows (default:
+ *   the preference, which is the root shell outside `batch`).
  * @throws `ScriptUsageError` when a script gets the wrong number of
  *   arguments.
  */
@@ -40,6 +56,7 @@ export const resolveRun = (
   scripts: ScriptsTable | undefined,
   input: string | readonly string[],
   shell: string | boolean | undefined,
+  root: string | boolean | undefined = shell,
 ): CommandRun => {
   const found = resolveScript(scripts, input);
   if ('command' in found)
@@ -55,7 +72,7 @@ export const resolveRun = (
     : {
         command: script.cmd,
         params,
-        shell: script.shell ?? false,
+        shell: followRootShell(script.shell ?? false, root),
         typed: false,
       };
 };

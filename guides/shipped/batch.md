@@ -72,7 +72,7 @@ Notes:
 Use `--command` when you want a single string payload and/or want to resolve a named script through a scripts table.
 
 ```bash
-# Run a raw string command (shell behavior depends on root --shell)
+# Run a raw string command (uses the batch shell: plugin shell, else root --shell)
 getdotenv batch -r ./services -g "*" --command "npm test"
 ```
 
@@ -83,8 +83,8 @@ getdotenv batch -r ./services -g "*" --command build
 
 Shell resolution:
 
-- If the resolved script entry is the object form `{ cmd, shell }`, the effective shell is `scripts[name].shell` (and when omitted, the script currently runs with shell OFF rather than inheriting the root shell).
-- If the resolved script entry is the string form, the root shell setting applies (`--shell` / `--shell-off`).
+- If the resolved script entry is the object form `{ cmd, shell }`, the effective shell is `scripts[name].shell`: `true` there follows the root shell (`--shell` or `rootOptionDefaults.shell`, else the OS default), even when the batch plugin sets its own `shell`; when omitted, the script runs with shell OFF rather than inheriting the root shell.
+- If the resolved script entry is the string form, the batch shell applies: the plugin's `shell` (where `true` also follows a named root shell), else the root setting (`--shell` / `--shell-off`).
 
 List mode:
 

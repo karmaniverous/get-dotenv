@@ -156,7 +156,8 @@ describe('7.0.11 behaviour baseline', () => {
 
   for (const c of corpus) {
     it(c.id, async () => {
-      const record = await runCase(c);
+      // The win32 records were taken under Windows PowerShell 5.1 (D72).
+      const record = await runCase({ ...c, windowsPowerShell: true });
       const g = groupOf(c);
       actual[g][c.id] = record;
       if (recordDir !== undefined || departed.has(c.id)) return;

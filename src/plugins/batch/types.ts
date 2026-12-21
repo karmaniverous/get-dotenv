@@ -30,6 +30,7 @@ export interface BatchPluginOptions {
   scripts?: ScriptsTable;
   /**
    * Global shell preference for batch execution; overridden by per-script shell when present.
+   * `true` means the root shell (the OS default unless one is named).
    */
   shell?: string | boolean;
 }

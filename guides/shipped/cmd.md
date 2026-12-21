@@ -59,7 +59,7 @@ Expansion: the alias value is joined with spaces and dotenv-expanded against `pr
 
 Conflict guard: Supplying both the alias and positional `cmd` arguments in the same invocation (e.g. `getdotenv -c echo -e dev cmd x`) is a usage error: it prints `--cmd option conflicts with cmd subcommand.` (named after the alias's option) and exits 1.
 
-Exit codes: `cmd`, the default command and the alias exit with the child's exit code. Under the default Windows shell, `powershell.exe -Command` reports any failure as 1, so the original code is lost there; run with `--shell-off` (or a POSIX shell) to keep it.
+Exit codes: `cmd`, the default command and the alias exit with the child's exit code. Under the default Windows shell, `pwsh -Command` and `powershell.exe -Command` report any failure as 1, so the original code is lost there; run with `--shell-off` (or a POSIX shell) to keep it.
 
 ## Quoting and eval snippets
 
@@ -114,7 +114,7 @@ getdotenv cmd echo '{{pkg.version}}'
 
 ## Scripts table and shell overrides
 
-Commands may resolve via `scripts[name]`; only the table's own keys are script names, so `getdotenv toString` runs `toString` as typed. When `scripts[name]` is the object form `{ cmd, shell }`, the effective shell is `scripts[name].shell` (and when omitted, the script currently runs with shell-off rather than inheriting the root shell):
+Commands may resolve via `scripts[name]`; only the table's own keys are script names, so `getdotenv toString` runs `toString` as typed. When `scripts[name]` is the object form `{ cmd, shell }`, the effective shell is `scripts[name].shell`, where `true` follows the root shell (`--shell` or `rootOptionDefaults.shell`, else the OS default); when omitted, the script runs with shell-off rather than inheriting the root shell:
 
 ```json
 {

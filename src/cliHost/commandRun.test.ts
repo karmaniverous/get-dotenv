@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   attempt,
+  followRootShell,
   renderForSpawn,
   resolveRun,
   writtenCommand,
@@ -31,6 +32,17 @@ describe('resolveRun (#105)', () => {
     });
   });
 
+  it.each([
+    ['/bin/sh', '/bin/sh'],
+    [false, true],
+    [undefined, true],
+  ])(
+    "a script's shell: true follows a named preference %s (D73)",
+    (pref, want) => {
+      expect(resolveRun(scripts, ['greet', 'bob'], pref).shell).toBe(want);
+    },
+  );
+
   it('binds a script argument', () => {
     expect(resolveRun(scripts, ['greet', 'bob'], false)).toEqual({
       command: 'echo {{params.who}}',
@@ -47,6 +59,19 @@ describe('resolveRun (#105)', () => {
       shell: false,
       typed: true,
     });
+  });
+});
+
+describe('followRootShell (D73)', () => {
+  it.each([
+    [true, '/bin/sh', '/bin/sh'],
+    [true, true, true],
+    [true, false, true],
+    [true, undefined, true],
+    ['pwsh', '/bin/sh', 'pwsh'],
+    [false, '/bin/sh', false],
+  ] as const)('%s with root %s is %s', (shell, root, want) => {
+    expect(followRootShell(shell, root)).toBe(want);
   });
 });
 

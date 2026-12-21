@@ -10,12 +10,48 @@ This page documents the root shell behavior controlled by the host’s global `-
 
 ## Resolution rules
 
-- `--shell` (or `shell: true`): use a normalized default shell. `shell: true` means this shell wherever it is set: the root, a script entry, plugin config, or a direct `runCommand(..., true)`.
+- `--shell` (or `shell: true`): use a normalized default shell. At the root and in a direct `runCommand(..., true)`, `shell: true` means this shell. In a script entry or plugin config, `true` means the root shell when one is named (`--shell <name>` or config), and this shell otherwise.
   - POSIX: `/bin/bash`
-  - Windows: `powershell.exe`
+  - Windows: `pwsh.exe` (PowerShell 7) when it is on `PATH`, otherwise `powershell.exe` (Windows PowerShell 5.1). As the default, pwsh must be 7.3 or later. To choose one yourself, see [Choosing a PowerShell on Windows](#choosing-a-powershell-on-windows).
 - `--shell <string>`: use the provided shell (e.g., `/bin/zsh`)
 - `--shell-off` (or `shell: false`): execute without a shell (plain execa)
 - Scripts table overrides: when a script entry uses the object form `{ cmd, shell }`, the effective shell is `scripts[name].shell` (and when omitted, the script currently runs with shell OFF rather than inheriting the root shell).
+
+## Choosing a PowerShell on Windows
+
+The Windows default picks PowerShell 7 when it can find it. To choose for yourself, set the `shell` option to the PowerShell's name:
+
+| Value          | Shell                                                                                                                               |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `"pwsh"`       | PowerShell 7 (7.3 or later)                                                                                                         |
+| `"powershell"` | Windows PowerShell 5.1 (Windows only)                                                                                               |
+| `true`         | at the root, the default: on Windows `pwsh` if found, else 5.1; `/bin/bash` elsewhere. In a script or plugin config, the root shell |
+
+The `.exe` is optional, and a full path works too. Placeholders are quoted for the shell that runs the command, so a script renders correctly under either (see [Scripts, params and placeholders](./scripts.md)).
+
+The root choice covers typed commands, string scripts, and every script entry or plugin config whose own `shell` is `true`, the built-in `git-status` included. A script that names its own shell keeps it.
+
+A shell name applies on every platform, so `"powershell"` (or `"pwsh"` where pwsh isn't installed) in a committed config breaks the same commands on Linux and macOS. Set it where it fits:
+
+- **One machine:** the gitignored local config, `getdotenv.config.local.json`:
+
+  ```json
+  { "rootOptionDefaults": { "shell": "powershell" } }
+  ```
+
+- **The whole project, on Windows only:** a JS or TS config that chooses by platform (`true` keeps the default elsewhere). The loader reads only the first project config it finds (JSON, then YAML, JS, TS), so this file replaces `getdotenv.config.json` rather than sitting beside it:
+
+  ```ts
+  // getdotenv.config.ts
+  export default {
+    rootOptionDefaults: {
+      shell: process.platform === 'win32' ? 'powershell' : true,
+    },
+  };
+  ```
+
+- **One script:** the entry's own shell, `{ "cmd": "...", "shell": "pwsh" }`, for a script that only runs where that shell is installed.
+- **One run:** `getdotenv --shell powershell cmd ...`.
 
 ## Plain vs shell mode
 
@@ -77,7 +113,7 @@ Before it spawns, get-dotenv renders the `{{pkg.…}}`, `{{env.…}}` and `{{par
 
 ## Exit codes
 
-get-dotenv exits with the child's exit code on every execution path (`cmd`, the default command, the `-c` alias, the aws forward, batch) and exits non-zero on usage errors. A script given the wrong number of arguments, or a placeholder that can't be rendered, prints an error and exits 1 with nothing run (in `batch`, a render error fails only its directory). A child that can't be started (e.g. ENOENT with the shell off) prints `Error: <message>` and exits 127 (ENOENT) or 1. On Windows, execa runs a command name it can't resolve through `cmd.exe` (cross-spawn), which prints its own "is not recognized" message and exits 1. Under the default Windows shell, `powershell.exe -Command` reports any failure as 1, so the original code is lost there.
+get-dotenv exits with the child's exit code on every execution path (`cmd`, the default command, the `-c` alias, the aws forward, batch) and exits non-zero on usage errors. A script given the wrong number of arguments, or a placeholder that can't be rendered, prints an error and exits 1 with nothing run (in `batch`, a render error fails only its directory). A child that can't be started (e.g. ENOENT with the shell off) prints `Error: <message>` and exits 127 (ENOENT) or 1. On Windows, execa runs a command name it can't resolve through `cmd.exe` (cross-spawn), which prints its own "is not recognized" message and exits 1. Under the default Windows shell, `pwsh -Command` and `powershell.exe -Command` report any failure as 1, so the original code is lost there.
 
 ## Nested CLI behavior
 
@@ -111,7 +147,7 @@ Root and plugin flags display effective defaults derived from the same resolved 
 Examples (concise excerpts):
 
 ```text
-# getdotenv -h (on Linux; on Windows the default shell is powershell.exe)
+# getdotenv -h (on Linux; on Windows the default shell is pwsh.exe or powershell.exe)
   -p, --load-process        load variables to process.env ON (default) (anywhere: --getdotenv-load-process)
   -P, --load-process-off    load variables to process.env OFF (anywhere: --getdotenv-load-process-off)
   -L, --log-off             console log loaded variables OFF (default) (anywhere: --getdotenv-log-off)

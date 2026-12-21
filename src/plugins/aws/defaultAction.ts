@@ -13,7 +13,11 @@ import {
   resolveShell,
   runCommand,
 } from '@/src/cliHost';
-import { attempt, renderForSpawn } from '@/src/cliHost/commandRun';
+import {
+  attempt,
+  followRootShell,
+  renderForSpawn,
+} from '@/src/cliHost/commandRun';
 import { shouldCapture } from '@/src/cliHost/exec';
 import { propagateExitCode } from '@/src/cliHost/exitCode';
 import { pkgReader } from '@/src/cliHost/render/pkg';
@@ -61,7 +65,11 @@ export function attachAwsDefaultAction(
 
     // Forward when positional args are present; otherwise session-only.
     if (args.length > 0) {
-      const shellSetting = resolveShell(bag.scripts, 'aws', bag.shell);
+      // An `aws` script's `shell: true` follows the root shell (D73).
+      const shellSetting = followRootShell(
+        resolveShell(bag.scripts, 'aws', bag.shell),
+        bag.shell,
+      );
       const overlay = composeNestedEnv(bag, ctx.dotenv);
       const argv = attempt(() =>
         renderForSpawn(

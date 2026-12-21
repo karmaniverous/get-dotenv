@@ -1,7 +1,7 @@
 /**
- * #51: `shell: true` means the OS default shell wherever it is set (scripts,
- * plugin config, the executor), and an argv array joined for a shell is
- * quoted by that shell's own rules.
+ * #51: `shell: true` means the OS default shell in the executor (in scripts
+ * and plugin config it follows the root shell when one is named, D73), and
+ * an argv array joined for a shell is quoted by that shell's own rules.
  */
 import { spawnSync } from 'node:child_process';
 

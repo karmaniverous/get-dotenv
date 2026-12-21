@@ -3,14 +3,25 @@
  */
 import path from 'node:path';
 
+import { isOnWindowsPath } from './findOnPath';
+
 /**
- * The OS default shell: `powershell.exe` on Windows, `/bin/bash` elsewhere.
- * `shell: true` means this shell wherever it is set.
+ * The OS default shell: on Windows, `pwsh.exe` (PowerShell 7) when it is on
+ * the `PATH`, otherwise `powershell.exe` (Windows PowerShell 5.1);
+ * `/bin/bash` elsewhere. `shell: true` means this shell at the root and in a
+ * direct `runCommand`; in a script entry or plugin config it follows the
+ * root shell (D73).
+ * The `PATH` is read on each call, with no version check: as the default,
+ * pwsh must be 7.3 or later.
  *
  * @returns The default shell for this platform.
  */
 export const osDefaultShell = (): string =>
-  process.platform === 'win32' ? 'powershell.exe' : '/bin/bash';
+  process.platform !== 'win32'
+    ? '/bin/bash'
+    : isOnWindowsPath('pwsh.exe', process.env)
+      ? 'pwsh.exe'
+      : 'powershell.exe';
 
 /** Shell families whose quoting rules differ. */
 export type ShellKind = 'posix' | 'cmd' | 'powershell' | 'pwsh';
