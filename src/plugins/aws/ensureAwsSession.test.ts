@@ -267,6 +267,117 @@ describe('ensureAwsSession (#102)', () => {
     );
   });
 
+  it('refresh: resolves again, applies and keeps the new session', async () => {
+    let calls: unknown[] = [];
+    let envAfter: string | undefined;
+    const refresher = () =>
+      definePlugin({
+        ns: 'sib',
+        setup(cli) {
+          cli.action(async () => {
+            const first = await ensureAwsSession(cli);
+            probeAnswers[
+              'aws configure export-credentials --profile dev --format process'
+            ] = JSON.stringify({
+              AccessKeyId: 'renewed-id',
+              SecretAccessKey: 'renewed-secret',
+            });
+            const cached = await ensureAwsSession(cli);
+            const renewed = await ensureAwsSession(cli, undefined, {
+              refresh: true,
+            });
+            const after = await ensureAwsSession(cli);
+            envAfter = process.env.AWS_ACCESS_KEY_ID;
+            calls = [first, cached, renewed, after];
+          });
+          return undefined;
+        },
+      });
+    probeAnswers[
+      'aws configure export-credentials --profile dev --format process'
+    ] = CREDS;
+    await run(['sib'], { '.env': 'AWS_LOCAL_PROFILE=dev\n' }, (p) =>
+      p.use(awsPlugin()).use(refresher()),
+    );
+    const ids = calls.map(
+      (c) =>
+        (c as { context: { credentials?: { accessKeyId: string } } }).context
+          .credentials?.accessKeyId,
+    );
+    expect(ids).toEqual([
+      'exported-id',
+      'exported-id',
+      'renewed-id',
+      'renewed-id',
+    ]);
+    expect(envAfter).toBe('renewed-id');
+    expect(exportCalls()).toHaveLength(2);
+  });
+
+  it("prefer 'profile': a profile-mode env; process.env keeps the session", async () => {
+    probeAnswers[
+      'aws configure export-credentials --profile dev --format process'
+    ] = CREDS;
+    let got: unknown;
+    let keyInProcess: string | undefined;
+    const preferring = () =>
+      definePlugin({
+        ns: 'sib',
+        setup(cli) {
+          cli.action(async () => {
+            got = await ensureAwsSession(cli, undefined, { prefer: 'profile' });
+            keyInProcess = process.env.AWS_ACCESS_KEY_ID;
+          });
+          return undefined;
+        },
+      });
+    await run(
+      ['sib'],
+      { '.env': 'AWS_LOCAL_PROFILE=dev\nAWS_REGION=eu-west-1\n' },
+      (p) => p.use(awsPlugin()).use(preferring()),
+    );
+    expect(got).toMatchObject({
+      context: { profile: 'dev', credentials: { accessKeyId: 'exported-id' } },
+    });
+    expect((got as { env: unknown }).env).toEqual({
+      AWS_ACCESS_KEY_ID: undefined,
+      AWS_SECRET_ACCESS_KEY: undefined,
+      AWS_SESSION_TOKEN: undefined,
+      AWS_PROFILE: 'dev',
+      AWS_DEFAULT_PROFILE: 'dev',
+      AWS_SDK_LOAD_CONFIG: '1',
+      AWS_REGION: 'eu-west-1',
+      AWS_DEFAULT_REGION: 'eu-west-1',
+    });
+    expect(keyInProcess).toBe('exported-id');
+  });
+
+  it("prefer 'profile' without a profile: the credentials env", async () => {
+    let got: unknown;
+    const preferring = () =>
+      definePlugin({
+        ns: 'sib',
+        setup(cli) {
+          cli.action(async () => {
+            got = await ensureAwsSession(cli, undefined, { prefer: 'profile' });
+          });
+          return undefined;
+        },
+      });
+    await run(
+      ['sib'],
+      {
+        '.env':
+          'AWS_ACCESS_KEY_ID=static-id\nAWS_SECRET_ACCESS_KEY=static-secret\n',
+      },
+      (p) => p.use(awsPlugin()).use(preferring()),
+    );
+    expect((got as { env: Record<string, unknown> }).env).toMatchObject({
+      AWS_ACCESS_KEY_ID: 'static-id',
+      AWS_PROFILE: undefined,
+    });
+  });
+
   it('is exported from the plugins barrel and the aws subpath', async () => {
     const barrel = await import('../index');
     const aws = await import('.');

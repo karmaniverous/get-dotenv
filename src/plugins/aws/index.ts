@@ -54,6 +54,10 @@ export const awsPlugin = () => {
 export type AwsPlugin = ReturnType<typeof awsPlugin>;
 
 export { awsSessionEnv } from './common';
-export { ensureAwsSession, type EnsuredAwsSession } from './ensureAwsSession';
+export {
+  ensureAwsSession,
+  type EnsureAwsSessionOptions,
+  type EnsuredAwsSession,
+} from './ensureAwsSession';
 export type { AwsContext, AwsCredentials, AwsPluginConfig } from './types';
 export { getAwsRegion } from './utils';

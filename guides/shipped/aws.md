@@ -35,7 +35,7 @@ The following resolution logic runs once per invocation, only when the invoked c
   - If a profile is selected (from flags/config/dotenv), it wins over ambient env credentials: the plugin resolves credentials for that profile via the AWS CLI (`aws configure export-credentials`, with optional SSO login-on-demand) and then applies them to `process.env`.
   - If no profile is selected, the plugin falls back to ambient credentials from `process.env` (`AWS_ACCESS_KEY_ID` + `AWS_SECRET_ACCESS_KEY` + optional `AWS_SESSION_TOKEN`) when present.
   - Export-credentials formats: the plugin tries `aws configure export-credentials --format process` first, then one platform format (`--format powershell` on Windows, `--format env` elsewhere), then the AWS CLI default output. The parser reads JSON and POSIX, PowerShell, windows-cmd and env-no-export lines.
-  - If export fails and the profile looks like SSO and `loginOnDemand` is true, the plugin runs `aws sso login --profile <profile>` once and retries export.
+  - If export fails and the profile looks like SSO and `loginOnDemand` is true, the plugin runs `aws sso login --profile <profile>` once and retries export. It does so only in an interactive run: stdin is a TTY and `CI` is unset (or empty, `0` or `false`). Otherwise it writes a one-line note to stderr naming the profile and goes on to the static fallback, because the login would wait for a terminal nobody can answer.
   - As a last resort, it falls back to `aws configure get aws_access_key_id`, `aws_secret_access_key`, and optional `aws_session_token`.
   - The AWS CLI probes share a 9-second budget (each call at most 3 seconds), so a slow or blocked profile cannot stall the command. The interactive `aws sso login` is not counted: after it, the export retry, the static fallback and the region lookup get a fresh budget.
 - Effects:
@@ -60,7 +60,7 @@ Config keys (under `plugins.aws`):
 - `profileFallbackKey?: string` — fallback dotenv/config key for profile (default: `"AWS_PROFILE"`)
 - `regionKey?: string` — dotenv/config key for region (default: `"AWS_REGION"`)
 - `strategy?: "cli-export" | "none"` — credential acquisition strategy (default `"cli-export"`). Use `"none"` to skip credential resolution; region resolution still applies.
-- `loginOnDemand?: boolean` — attempt `aws sso login` once when export fails for SSO profiles (default `false`)
+- `loginOnDemand?: boolean` — attempt `aws sso login` once when export fails for SSO profiles (default `false`); skipped when stdin is not a TTY or `CI` is set
 
 Subcommand flags (map directly to config for effective defaults):
 
@@ -200,13 +200,18 @@ export const devPlugin = () =>
   });
 ```
 
-- `ensureAwsSession(cli, overrides?)` takes any command of the host (a mount, or `thisCommand` in an action). It finds the host's `aws` plugin by identity, so a mount renamed with `.use(awsPlugin(), { ns })` works. With no `aws` plugin mounted it returns `undefined`. A host that mounts two `awsPlugin()` instances gets the one set up last.
-- It resolves with the `plugins.aws` config, `overrides` over it (for example `{ loginOnDemand: false }` for a non-interactive run, or `{ strategy: 'none' }` for the region only).
-- It establishes the session once per invocation and applies it to `process.env` and `ctx.plugins.aws` exactly as the `aws` command does. If the aws hooks (an `aws …` command path) or an earlier call already established it, that session is returned and `overrides` are not applied.
+- `ensureAwsSession(cli, overrides?, options?)` takes any command of the host (a mount, or `thisCommand` in an action). It finds the host's `aws` plugin by identity, so a mount renamed with `.use(awsPlugin(), { ns })` works. With no `aws` plugin mounted it returns `undefined`. A host that mounts two `awsPlugin()` instances gets the one set up last.
+- It resolves with the `plugins.aws` config, `overrides` over it (for example `{ strategy: 'none' }` for the region only).
+- It establishes the session once per invocation and applies it to `process.env` and `ctx.plugins.aws` exactly as the `aws` command does. If the aws hooks (an `aws …` command path) or an earlier call already established it, that session is returned and `overrides` are not applied, unless you pass `{ refresh: true }`.
 - It never throws for missing credentials: `context.credentials` is then absent (as it is for a profile-based session, where the SDK reads `AWS_PROFILE`).
 - It returns `{ context, env }`: the resolved `AwsContext` (`profile`, `region`, `credentials`) and the entries the session sets or removes (`awsSessionEnv`, also exported).
 
-Call it from an action, an `afterResolve` hook or a `preSubcommand` hook. When the parse in progress renders help (`<cli> dev -h`, or `<cli> dev <child> -h` reaching a `preSubcommand` hook), it returns `undefined` and resolves nothing. Exported role credentials expire: a long-running child holds the credentials of the moment it started.
+Call it from an action, an `afterResolve` hook or a `preSubcommand` hook. When the parse in progress renders help (`<cli> dev -h`, or `<cli> dev <child> -h` reaching a `preSubcommand` hook), it returns `undefined` and resolves nothing.
+
+Long-running children (a dev server, `serverless offline`) outlive exported role credentials. `options` covers both ways to handle that:
+
+- `{ refresh: true }` resolves the session again even though the invocation has one, applies it to `process.env` and keeps it as the invocation's session. Call it before restarting the child. `overrides` apply to the new resolution; the invocation's `aws` flags don't.
+- `{ prefer: 'profile' }` returns, when the session has a profile, a profile-mode `env`: `AWS_PROFILE`, `AWS_DEFAULT_PROFILE` and `AWS_SDK_LOAD_CONFIG=1`, with the static keys removed. A child given that env refreshes its credentials from the profile (the SSO cache) itself. `process.env` and `context` are unchanged, and without a profile `env` is the credentials env as usual.
 
 ## Session‑only and AWS CLI forwarding
 

@@ -30,8 +30,14 @@ const sessions = new WeakMap<GetDotenvCliCtx, Session>();
  *
  * An invocation is one composed context: each run composes a new one.
  *
+ * With `refresh`, the session is resolved again even if one is known (for
+ * example to replace expired role credentials), applied, and kept as the
+ * invocation's session; the recorded pre-session values stay those from
+ * before the first session.
+ *
  * @param ctx - The invocation's host context.
  * @param cfg - Plugin config with this invocation's `aws` flags applied.
+ * @param refresh - Resolve again even when a session is known (#102).
  * @returns The session.
  *
  * @internal
@@ -39,17 +45,22 @@ const sessions = new WeakMap<GetDotenvCliCtx, Session>();
 export async function establishAwsSession(
   ctx: GetDotenvCliCtx,
   cfg: AwsPluginConfig,
+  refresh = false,
 ): Promise<AwsContext> {
   const known = sessions.get(ctx);
-  if (known) return known.out;
+  if (known && !refresh) return known.out;
   const out = await resolveAwsContext({ dotenv: ctx.dotenv, cfg });
-  // Each key the session sets or removes, as it was (absent stays absent).
-  const before: ProcessEnv = Object.fromEntries(
-    Object.keys(awsSessionEnv(out, process.env)).map((k) => [
-      k,
-      process.env[k],
-    ]),
-  );
+  // Each key the session sets or removes, as it was before any session
+  // (absent stays absent).
+  const before: ProcessEnv = {
+    ...Object.fromEntries(
+      Object.keys(awsSessionEnv(out, process.env)).map((k) => [
+        k,
+        process.env[k],
+      ]),
+    ),
+    ...known?.before,
+  };
   applyAwsContext(out, ctx, true);
   sessions.set(ctx, { out, before });
   return out;

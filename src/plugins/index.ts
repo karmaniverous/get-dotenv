@@ -13,6 +13,7 @@ export {
   type AwsPluginConfig,
   awsSessionEnv,
   ensureAwsSession,
+  type EnsureAwsSessionOptions,
   type EnsuredAwsSession,
   getAwsRegion,
 } from './aws';

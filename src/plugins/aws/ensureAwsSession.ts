@@ -56,6 +56,38 @@ export interface EnsuredAwsSession {
   env: ProcessEnv;
 }
 
+/** The context without its credentials (a profile-mode description). */
+const withoutCredentials = ({
+  credentials: _credentials,
+  ...rest
+}: AwsContext): AwsContext => rest;
+
+/**
+ * How {@link ensureAwsSession} establishes and returns the session (#102).
+ *
+ * @public
+ */
+export interface EnsureAwsSessionOptions {
+  /**
+   * Resolve the session again even when the invocation already has one,
+   * then apply it and keep it as the invocation's session. Use it before
+   * restarting a long-running child: exported role credentials expire.
+   * `overrides` apply to the new resolution; `aws` flags of the invocation
+   * do not.
+   */
+  refresh?: boolean;
+  /**
+   * The shape of the returned `env`. `'credentials'` (default): the
+   * session's entries as applied to `process.env` (exported keys when
+   * credentials were resolved). `'profile'`: when the session has a
+   * profile, `AWS_PROFILE`, `AWS_DEFAULT_PROFILE` and `AWS_SDK_LOAD_CONFIG=1`
+   * with the static keys removed, so a child's SDK refreshes credentials
+   * from the profile (the SSO cache) itself. Without a profile it is the
+   * same as `'credentials'`. `process.env` is unchanged by this choice.
+   */
+  prefer?: 'credentials' | 'profile';
+}
+
 /**
  * Get the AWS session of the current invocation from any command of a host
  * that mounts the `aws` plugin, for example the action of a plugin mounted
@@ -68,7 +100,9 @@ export interface EnsuredAwsSession {
  *   (for example `{ loginOnDemand: false }` in a non-interactive run).
  * - Establishes the session once per invocation: when the `aws` plugin's
  *   own hooks (or an earlier call) already established it, that session is
- *   returned and `overrides` are not applied.
+ *   returned and `overrides` are not applied, unless `options.refresh`.
+ * - `options.prefer: 'profile'` returns a profile-mode `env` for children
+ *   that should refresh credentials themselves.
  * - Applies the session to `process.env` and `ctx.plugins.aws`, exactly as
  *   the `aws` command does.
  * - Never throws for missing credentials: `context.credentials` is then
@@ -85,6 +119,8 @@ export interface EnsuredAwsSession {
  *   `thisCommand` of its action).
  * @param overrides - Plugin config values that beat the `plugins.aws`
  *   config for this call.
+ * @param options - `refresh` and `prefer`; see
+ *   {@link EnsureAwsSessionOptions}.
  * @returns The session, or `undefined` when the host mounts no `aws` plugin
  *   or help is being rendered.
  *
@@ -104,6 +140,7 @@ export interface EnsuredAwsSession {
 export async function ensureAwsSession(
   cli: CommandUnknownOpts,
   overrides?: Partial<AwsPluginConfig>,
+  options: EnsureAwsSessionOptions = {},
 ): Promise<EnsuredAwsSession | undefined> {
   const root = getRootCommand(cli);
   const plugin = mounted.get(root);
@@ -114,9 +151,15 @@ export async function ensureAwsSession(
     );
   if (parsedHelpTarget(root)) return undefined;
   const host = root as unknown as GetDotenvCliPublic;
-  const context = await establishAwsSession(host.getCtx(), {
-    ...plugin.readConfig(host),
-    ...overrides,
-  });
-  return { context, env: awsSessionEnv(context, process.env) };
+  const context = await establishAwsSession(
+    host.getCtx(),
+    { ...plugin.readConfig(host), ...overrides },
+    options.refresh,
+  );
+  // prefer 'profile': the same session, described by its profile only.
+  const shape =
+    options.prefer === 'profile' && context.profile !== undefined
+      ? withoutCredentials(context)
+      : context;
+  return { context, env: awsSessionEnv(shape, process.env) };
 }
