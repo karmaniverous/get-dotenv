@@ -100,6 +100,22 @@ describe('scripts tables', () => {
     },
   );
 
+  it.each(['deploy prod', 'tab\tname', 'trailing ', ''])(
+    'refuses the script name %j: a name is one word',
+    (name) => {
+      expect(
+        issues(scriptsTableSchema.safeParse({ [name]: 'x', ok: 'y' })),
+      ).toEqual([`${name}: a script name is one word, with no spaces`]);
+    },
+  );
+
+  it('the generated JSON schema refuses a script name with spaces', () => {
+    const json = JSON.parse(
+      fs.readFileSync('schema/getdotenv.config.schema.json', 'utf-8'),
+    ) as { properties: { scripts: { propertyNames: { pattern: string } } } };
+    expect(json.properties.scripts.propertyNames.pattern).toBe('^\\S+$');
+  });
+
   it('names the script shape for an entry that is not close to either form', () => {
     expect(issues(scriptsTableSchema.safeParse({ a: 1 }))).toEqual([
       'a: a script is a command string or an object { cmd, shell?, params? }',

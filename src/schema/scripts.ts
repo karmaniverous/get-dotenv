@@ -66,10 +66,19 @@ export const scriptSchema = z.union([z.string(), scriptDefSchema], {
 });
 
 /**
- * A scripts table: script names mapped to {@link scriptSchema} entries. Use it
- * to validate a plugin's own `scripts` table the same way the host validates
- * the root one.
+ * A scripts table: script names mapped to {@link scriptSchema} entries. A
+ * script name is one word: no whitespace, and not empty. Use it to validate a
+ * plugin's own `scripts` table the same way the host validates the root one.
  *
  * @public
  */
-export const scriptsTableSchema = z.record(z.string(), scriptSchema);
+export const scriptsTableSchema = z.record(
+  z.string().regex(/^\S+$/),
+  scriptSchema,
+  {
+    error: (issue) =>
+      issue.code === 'invalid_key'
+        ? 'a script name is one word, with no spaces'
+        : undefined,
+  },
+);

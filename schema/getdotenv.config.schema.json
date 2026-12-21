@@ -111,7 +111,8 @@
         "scripts": {
           "type": "object",
           "propertyNames": {
-            "type": "string"
+            "type": "string",
+            "pattern": "^\\S+$"
           },
           "additionalProperties": {
             "anyOf": [
@@ -176,7 +177,8 @@
     "scripts": {
       "type": "object",
       "propertyNames": {
-        "type": "string"
+        "type": "string",
+        "pattern": "^\\S+$"
       },
       "additionalProperties": {
         "anyOf": [
