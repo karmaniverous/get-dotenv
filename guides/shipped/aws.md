@@ -196,6 +196,18 @@ mycli aws -- sts get-caller-identity
 
 Tokens after `--` are forwarded to `aws …`. The subprocess runs with `process.env`, then the dotenv values and `getDotenvCliOptions` (the merged options bag, as for every spawn path), then the session's `AWS_*` entries on top: the session's region and credentials win over dotenv `AWS_*` keys, and a dotenv `AWS_PROFILE` or static key the session cleared does not come back. It honors capture (`--capture` or `GETDOTENV_STDIO=pipe`).
 
+### Placeholders
+
+The forwarded tokens can use `{{pkg.…}}` and `{{env.…}}` (see [Scripts, params and placeholders](../scripts.md)). Each token is one argument, so a value goes in as is:
+
+```bash
+mycli aws -- s3 ls 's3://{{env.BUCKET}}/{{pkg.name}}/'
+```
+
+`{{env.…}}` reads the environment as it was before the session: the session's own `AWS_*` values are never rendered into the command, while the AWS CLI still gets them. So `{{env.AWS_SECRET_ACCESS_KEY}}` renders the value from before the session (your shell's or the dotenv one), or fails with a render error when there was none. A render error exits 1 and runs nothing.
+
+The plugin's own AWS CLI calls (`aws configure …`, `aws sso login`) are not rendered.
+
 ## Security & behavior notes
 
 - The plugin writes standard AWS environment variables (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, optional `AWS_SESSION_TOKEN`) to `process.env` for this process only. It also ensures `AWS_REGION` is set and synchronizes `AWS_DEFAULT_REGION` when missing.

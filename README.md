@@ -16,16 +16,18 @@ get‑dotenv helps you:
 - Expand values with defaults; a referenced value is used as composed, never expanded twice.
 - Add dynamic variables (JS/TS) that compute from the composed env.
 - Run commands with normalized shell behavior and a consistent child environment.
+- Run scripts that take arguments, and commands that read `{{pkg.version}}`, `{{env.API_URL}}` or a script's `{{params.…}}`, each value quoted for your shell: `getdotenv batch -r ../ -g 'api-*' cmd git switch 'release/{{pkg.version}}'`.
 - Compose your own CLI from shipped plugins or your own.
 - Give any command's option anywhere on the command line with its qualified name (`--vc-env`, `--vc-aws-profile`), so you can add options to the end of an npm script.
 
-Upgrading from 7.x? See [Migrating to 8.0](./guides/migrating-to-8.md).
+Upgrading from 7.x? See [Migrating to 8.0](./guides/migrating-to-8.md). New in 8.3: script params and placeholders; see [What's new in 8.3](./guides/whats-new-8.3.md).
 
 See full guides:
 
 - [Getting started](./guides/getting-started.md)
 - [Migrating to 8.0](./guides/migrating-to-8.md) (every breaking and behaviour change from 7.x)
 - [Qualified options](./guides/qualified-options.md) (options anywhere on the command line)
+- [Scripts, params and placeholders](./guides/scripts.md)
 - [Config and overlays](./guides/config.md) (dynamic, validation, defaults):
 - [Dotenv editor (format-preserving)](./guides/dotenv-editor.md)
 - [Shell execution behavior, quoting, capture, exit codes](./guides/shell.md)
@@ -93,7 +95,7 @@ Author config in JSON/YAML/JS/TS at your project root. The loader is always on i
 
 - Data: `vars` (global), `envVars` (per‑env)
 - Root defaults and visibility for CLI flags: `rootOptionDefaults`, `rootOptionVisibility`
-- Optional scripts table: `scripts`
+- Optional scripts table: `scripts`. A script can take positional `params`, and any command get-dotenv runs can use `{{pkg.…}}`, `{{env.…}}` and `{{params.…}}` placeholders. See [Scripts, params and placeholders](./guides/scripts.md).
 - Dynamic (JS/TS only): `dynamic`
 - Validation (JS/TS schema or required keys): `schema`, `requiredKeys`
 

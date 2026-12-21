@@ -52,7 +52,8 @@ Prefer providing exactly one of these. If both are provided, the current impleme
 
 This is the most direct form and is the easiest way to avoid shell quoting issues, especially for `node -e` snippets when running with `--shell-off`.
 
-```bash# Run "echo OK" in each matched directory
+```bash
+# Run "echo OK" in each matched directory
 getdotenv batch -r ./services -g "web api" echo OK
 ```
 
@@ -98,6 +99,27 @@ Tip: in list mode, prefer `--globs "<space-delimited globs>"`. If you omit `--co
 getdotenv batch -r ./services -l web api
 ```
 
+## Params, placeholders and pkg per directory
+
+A batch command can use scripts with `params` and the `{{pkg.…}}`, `{{env.…}}` and `{{params.…}}` placeholders, like `cmd` (see [Scripts, params and placeholders](../scripts.md)). Each directory renders the command for itself:
+
+```bash
+# each repo switches to the release branch of its own package.json version
+getdotenv batch -r ../ -g 'api-* !api-user' cmd git switch 'release/{{pkg.version}}'
+```
+
+- **`pkg` is per directory:** each target reads its own nearest `package.json`, at or above the target directory.
+- **`env` is the same everywhere:** the dotenv context is loaded once, in the directory you run `batch` from, and every target sees the same values. A target's own `.env` loads only when its command runs `getdotenv` itself. To have the inner call render against that `.env`, escape the placeholder as `\{{env.X}}`, just as `\$X` defers `$X`.
+- **Errors:** a render error fails only its directory, like a command that exits 1. A sequential run stops there unless `--ignore-errors` is set, and a parallel run lists it in the failure summary. A wrong argument count for a script fails the whole batch before any directory runs.
+- **Output:** the `CMD:` headers show the command as written, before rendering. `--debug` prints each rendered command on its `[getdotenv:run] exec` line.
+- **Argv or string:** positionals are argv, so each value is one argument, quoted for the shell as a whole. A `-c` string is rendered with the shell's own quoting rules. `batch -c` is not dotenv-expanded, but `plugins.batch.scripts` entries are, when the config loads.
+
+Globs reach subfolders, and `!` excludes:
+
+```bash
+getdotenv batch -r ../ -g 'api-*/packages/service !api-user/**' cmd echo '{{pkg.name}}'
+```
+
 ## Examples (end-to-end)
 
 List repositories matching two globs:
@@ -140,7 +162,7 @@ You can set default `rootPath`, `globs`, `pkgCwd`, and (rarely) `shell` under `p
 
 Notes:
 
-- Prefer top-level `scripts` for shared command aliases across `cmd` and `batch`; use plugin-scoped `plugins.batch.scripts` only when you want batch-specific behavior.
+- Prefer top-level `scripts` for shared command aliases across `cmd` and `batch`. When `plugins.batch.scripts` is set, `batch` uses it in place of the top-level table, not merged with it.
 - For script-level shell overrides, prefer the object form `{ cmd, shell }` rather than setting a global `plugins.batch.shell`.
 
 ## Integration with a composed CLI host
@@ -157,7 +179,9 @@ const run = createCli({
   importMetaUrl: import.meta.url,
   compose: (p) =>
     p
-      .use(cmdPlugin({ asDefault: true, optionAlias: '-c, --cmd <command...>' }))
+      .use(
+        cmdPlugin({ asDefault: true, optionAlias: '-c, --cmd <command...>' }),
+      )
       .use(batchPlugin()),
 });
 
@@ -169,4 +193,4 @@ await run();
 - Sequential execution reduces noise and preserves legibility. A future `--concurrency` option is planned (see roadmap).
 - Deterministic output for CI: set `GETDOTENV_STDIO=pipe` or pass `--capture` so each child process buffers output.
 - Use `--trace [keys...]` (and optionally `--redact`) to inspect child env composition before spawning, without altering runtime values.
-- Exit codes: sequential mode stops at the first directory whose command fails and exits with that command's code; parallel mode runs every directory, lists the failures, and exits with the first failure's code (in discovery order). `--ignore-errors` keeps going in either mode and exits 0. Usage errors (no command and no `--list`, no matching directories, no package directory) exit 1.
+- Exit codes: sequential mode stops at the first directory whose command fails and exits with that command's code; parallel mode runs every directory, lists the failures, and exits with the first failure's code (in discovery order). `--ignore-errors` keeps going in either mode and exits 0. Usage errors (no command and no `--list`, no matching directories, no package directory) exit 1.
