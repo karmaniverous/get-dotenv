@@ -73,7 +73,8 @@ export interface EnsureAwsSessionOptions {
    * then apply it and keep it as the invocation's session. Use it before
    * restarting a long-running child: exported role credentials expire.
    * The session is resolved from the same inputs as before (config, the
-   * invocation's `aws` flags, earlier overrides), with `overrides` over
+   * invocation's `aws` flags, the overrides of the call that established
+   * it or of earlier refreshes), with `overrides` over
    * them, starting from the environment as it was before the session.
    */
   refresh?: boolean;
