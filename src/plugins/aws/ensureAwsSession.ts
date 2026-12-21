@@ -73,7 +73,7 @@ export interface EnsureAwsSessionOptions {
    * that establishes the session (or refreshes it); ignored when the
    * session is already established and `refresh` is not set.
    */
-  overrides?: Partial<AwsPluginConfig>;
+  overrides?: Partial<AwsPluginConfig> | undefined;
   /**
    * Resolve the session again even when the invocation already has one,
    * then apply it and keep it as the invocation's session. Use it before
@@ -83,7 +83,7 @@ export interface EnsureAwsSessionOptions {
    * it or of earlier refreshes), with `overrides` over
    * them, starting from the environment as it was before the session.
    */
-  refresh?: boolean;
+  refresh?: boolean | undefined;
   /**
    * The shape of the returned `env`. `'credentials'` (default): the
    * session's entries as applied to `process.env` (exported keys when
@@ -93,7 +93,7 @@ export interface EnsureAwsSessionOptions {
    * from the profile (the SSO cache) itself. Without a profile it is the
    * same as `'credentials'`. `process.env` is unchanged by this choice.
    */
-  prefer?: 'credentials' | 'profile';
+  prefer?: 'credentials' | 'profile' | undefined;
 }
 
 /**

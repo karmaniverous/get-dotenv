@@ -50,7 +50,7 @@ const sibling = (ns: string, overrides?: Partial<AwsPluginConfig>) =>
     ns,
     setup(cli) {
       cli.action(async () => {
-        const session = await ensureAwsSession(cli, overrides && { overrides });
+        const session = await ensureAwsSession(cli, { overrides });
         seen = {
           session,
           env: {
@@ -345,6 +345,36 @@ describe('ensureAwsSession (#102)', () => {
     expect(renewed?.context.profile).toBe('flagged');
     const profiles = exportCalls().map((p) => p[p.indexOf('--profile') + 1]);
     expect(profiles).toEqual(['flagged', 'flagged']);
+  });
+
+  it('refresh with overrides: the overrides apply to the new session and stick', async () => {
+    let renewed: Awaited<ReturnType<typeof ensureAwsSession>>;
+    let later: Awaited<ReturnType<typeof ensureAwsSession>>;
+    let regionAfter: string | undefined;
+    const refresher = () =>
+      definePlugin({
+        ns: 'sib',
+        setup(cli) {
+          cli.action(async () => {
+            await ensureAwsSession(cli);
+            renewed = await ensureAwsSession(cli, {
+              refresh: true,
+              overrides: { region: 'r2' },
+            });
+            regionAfter = process.env.AWS_REGION;
+            later = await ensureAwsSession(cli);
+          });
+          return undefined;
+        },
+      });
+    await run(
+      ['sib'],
+      { '.env': 'AWS_LOCAL_PROFILE=dev\nAWS_REGION=r1\n' },
+      (p) => p.use(awsPlugin()).use(refresher()),
+    );
+    expect(renewed?.context.region).toBe('r2');
+    expect(regionAfter).toBe('r2');
+    expect(later?.context.region).toBe('r2');
   });
 
   it("prefer 'profile': a profile-mode env; process.env keeps the session", async () => {
