@@ -38,6 +38,8 @@ export {
 export type { PluginFlattenedEntry } from './paths';
 export { normalizeArgv, NormalizeArgvError, terminatorName } from './qualified';
 export { readMergedOptions } from './readMergedOptions';
+export { type RenderData, RenderError } from './render/placeholders';
+export { renderCommand } from './render/renderCommand';
 export { resolveCommand, resolveShell } from './resolve';
 export {
   resolveCliOptions,
