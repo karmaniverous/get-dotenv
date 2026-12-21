@@ -2,7 +2,9 @@
  * Placeholder insertion in a POSIX shell command string (bash, sh, zsh, Git
  * Bash): tracks `\`, `'…'` and `"…"` so each value reads back literally
  * where it sits. A placeholder right after an unescaped `$` is a render
- * error: the `$` would expand the value. Pure, no I/O.
+ * error: the `$` would expand the value. So is one after syntax it doesn't
+ * track: backticks, `${…}` beyond a plain name, `$(…)` inside `"…"`,
+ * `$'…'`, heredocs and comments. Pure, no I/O.
  */
 import { quoteForShell } from '../shell';
 import {
@@ -20,6 +22,36 @@ const inDouble = (value: string) => value.replace(/[\\"$`]/g, '\\$&');
 /** A value inside `'…'`: each `'` closes, escapes and reopens. */
 const inSingle = (value: string) => value.replace(/'/g, "'\\''");
 
+// `${name}`, `${1}` or `${@}`: a braced parameter with nothing else inside.
+const SIMPLE_BRACE = /^\$\{(?:[A-Za-z_]\w*|\d+|[@*#?$!-])\}/;
+
+/**
+ * The shell syntax that starts at `i` whose quoting the renderer doesn't
+ * track, or `undefined`. A placeholder anywhere after it is refused.
+ *
+ * @param command - The command.
+ * @param i - A position outside `'…'` that no `\` escapes.
+ * @param state - Whether `i` is bare or inside `"…"`.
+ */
+const unmodelled = (
+  command: string,
+  i: number,
+  state: 'bare' | 'double',
+): string | undefined => {
+  const c = command.charAt(i);
+  const next = command.charAt(i + 1);
+  if (c === '`') return 'a backtick command substitution';
+  if (c === '$' && next === '{' && !SIMPLE_BRACE.test(command.slice(i)))
+    return 'a ${…} expansion';
+  if (state === 'double')
+    return c === '$' && next === '(' ? 'a $(…) inside "…"' : undefined;
+  if (c === '$' && next === "'") return "a $'…' string";
+  if (c === '<' && next === '<') return 'a heredoc';
+  if (c === '#' && (i === 0 || /[\s;&|()<>]/.test(command.charAt(i - 1))))
+    return 'a comment';
+  return undefined;
+};
+
 /**
  * Render a POSIX shell command string.
  *
@@ -36,6 +68,8 @@ export const renderPosix = (
   let state: State = 'bare';
   // The text just written is a `$` that expands what follows.
   let dollar = false;
+  // The first syntax met whose quoting isn't tracked.
+  let after: string | undefined;
   for (let i = 0; i < command.length;) {
     const escaped = escapedPlaceholderAt(command, i);
     if (escaped !== undefined) {
@@ -51,6 +85,11 @@ export const renderPosix = (
           match,
           'a $ right before it would expand the value; escape the $ or move it',
         );
+      if (after !== undefined)
+        throw values.error(
+          match,
+          `it comes after ${after}, where the renderer can't tell how the shell will read it`,
+        );
       const text = values.text(match);
       out +=
         state === 'bare'
@@ -63,6 +102,7 @@ export const renderPosix = (
     }
     const c = command.charAt(i);
     dollar = c === '$' && state !== 'single';
+    if (state !== 'single') after ??= unmodelled(command, i, state);
     if (c === '\\' && state !== 'single') {
       out += command.slice(i, i + 2);
       i += 2;

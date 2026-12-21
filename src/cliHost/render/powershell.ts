@@ -2,7 +2,9 @@
  * Placeholder insertion in a PowerShell command string (`powershell.exe`,
  * `pwsh`): a placeholder outside quotes makes its whole word one
  * single-quoted string (`& ` in command position); inside quotes the value
- * is escaped for the quotes. Pure, no I/O.
+ * is escaped for the quotes. A placeholder after syntax it doesn't track
+ * (`$(…)` inside `"…"`, `${…}` holding a quote or backtick, here-strings
+ * and comments) is a render error. Pure, no I/O.
  */
 import { powerShellLiteral, quoteForShell } from '../shell';
 import {
@@ -16,6 +18,37 @@ const SINGLE = /['\u2018-\u201B]/;
 const DOUBLE = /["\u201C-\u201E]/;
 // Text in a bare word that a single-quoted rewrite would change the meaning of.
 const UNSAFE = /[`$@,<>'"\u2018-\u201E]/;
+
+// `${name}` or `${env:PATH}`: a braced variable with no quote or backtick.
+const SIMPLE_BRACE = /^\$\{[^}`'"\u2018-\u201E]*\}/;
+
+/**
+ * The PowerShell syntax that starts at `i` whose quoting the renderer
+ * doesn't track, or `undefined`. A placeholder anywhere after it is refused.
+ *
+ * @param command - The command.
+ * @param i - A position outside `'…'` that no backtick escapes.
+ * @param state - Whether `i` is bare or inside `"…"`.
+ * @param wordStart - In a bare word, `i` starts it.
+ */
+const unmodelled = (
+  command: string,
+  i: number,
+  state: 'bare' | 'double',
+  wordStart: boolean,
+): string | undefined => {
+  const c = command.charAt(i);
+  const next = command.charAt(i + 1);
+  if (c === '$' && next === '{' && !SIMPLE_BRACE.test(command.slice(i)))
+    return 'a ${…} variable';
+  if (state === 'double')
+    return c === '$' && next === '(' ? 'a $(…) inside "…"' : undefined;
+  if (c === '@' && (SINGLE.test(next) || DOUBLE.test(next)))
+    return 'a here-string';
+  if (wordStart && (c === '#' || (c === '<' && next === '#')))
+    return 'a comment';
+  return undefined;
+};
 
 /** A bare word being collected. */
 interface Word {
@@ -57,6 +90,8 @@ export const renderPowerShell = (
   let word: Word | undefined;
   // The text just written is a `$` inside "…" that expands what follows.
   let dollar = false;
+  // The first syntax met whose quoting isn't tracked.
+  let after: string | undefined;
 
   const flush = () => {
     if (word === undefined) return;
@@ -114,6 +149,11 @@ export const renderPowerShell = (
     const next = command.charAt(i + 1);
     const escaped = escapedPlaceholderAt(command, i);
     const match = escaped ?? placeholderAt(command, i);
+    if (match !== undefined && !escaped && after !== undefined)
+      throw values.error(
+        match,
+        `it comes after ${after}, where the renderer can't tell how PowerShell will read it`,
+      );
     if (match !== undefined) {
       const w = current();
       i += match.text.length + (escaped ? 1 : 0);
@@ -147,6 +187,7 @@ export const renderPowerShell = (
       const w = current();
       const closing = state === 'single' ? SINGLE : DOUBLE;
       dollar = state === 'double' && c === '$';
+      if (state === 'double') after ??= unmodelled(command, i, state, false);
       if (state === 'double' && (c === '`' || c === '$')) w.dynamic = true;
       if (state === 'double' && c === '`') {
         w.raw += c + next;
@@ -180,6 +221,7 @@ export const renderPowerShell = (
       continue;
     }
 
+    after ??= unmodelled(command, i, state, word === undefined);
     const w = current();
     if (UNSAFE.test(c)) w.unsafe = true;
     if (/[$@,<>]/.test(c)) w.dynamic = true;
