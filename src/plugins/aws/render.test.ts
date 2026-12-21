@@ -113,6 +113,13 @@ describe('aws forward renders placeholders (#105)', () => {
     expect(forwards[0]?.env.AWS_SECRET_ACCESS_KEY).toBe('exported-secret');
   });
 
+  it('renders an ambient pre-session secret, not the session one', async () => {
+    process.env.AWS_SECRET_ACCESS_KEY = 'ambient-secret'; // restored by afterEach
+    await run(['aws', 'x', '{{env.AWS_SECRET_ACCESS_KEY}}'], 'AWS_PROFILE=p\n');
+    expect(forwards[0]?.argv).toEqual(['aws', 'x', 'ambient-secret']);
+    expect(forwards[0]?.env.AWS_SECRET_ACCESS_KEY).toBe('exported-secret');
+  });
+
   it('fails, naming the placeholder, when there was no pre-session value', async () => {
     const r = await run(
       ['aws', 'x', '{{env.AWS_SECRET_ACCESS_KEY}}'],
