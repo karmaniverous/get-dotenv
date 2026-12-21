@@ -4,9 +4,6 @@
  */
 import { isObject } from 'radash';
 
-/** @internal */
-type AnyRecord = Record<string, unknown>;
-
 /**
  * Whether `value` is a plain object that the merge descends into (not an
  * array).
@@ -16,7 +13,7 @@ type AnyRecord = Record<string, unknown>;
  *
  * @internal
  */
-const isPlainObject = (value: unknown): value is AnyRecord =>
+const isPlainObject = (value: unknown): value is Record<string, unknown> =>
   isObject(value) && !Array.isArray(value);
 
 /**
@@ -36,10 +33,10 @@ const isPlainObject = (value: unknown): value is AnyRecord =>
  * @internal
  */
 export const mergeInto = (
-  target: AnyRecord,
-  source: AnyRecord,
+  target: Record<string, unknown>,
+  source: Record<string, unknown>,
   keepUndefinedKeys: boolean,
-): AnyRecord => {
+): Record<string, unknown> => {
   for (const [key, sVal] of Object.entries(source)) {
     if (sVal === undefined) {
       // Never overwrite with undefined; optionally keep the key itself.
