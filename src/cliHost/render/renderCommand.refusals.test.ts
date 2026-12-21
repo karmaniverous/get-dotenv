@@ -151,6 +151,12 @@ describe('render refusals per shell', () => {
     ['/bin/bash', 'true\ta[{{params.tool}}]=1', 'after an array subscript'],
     ['/bin/bash', 'a[{{params.tool}}]\\\n=1', 'after an array subscript'],
     ['/bin/bash', 'echo ]=; a[{{params.tool}}]=1', 'after an array subscript'],
+    ['/bin/bash', 'a[{{params.tool}}]\\\n+=1', 'after an array subscript'],
+    [
+      '/bin/bash',
+      'echo ]+=; a[{{params.tool}}]+=1',
+      'after an array subscript',
+    ],
     [
       '/bin/bash',
       '{{params.n}}[{{params.tool}}]=1',
