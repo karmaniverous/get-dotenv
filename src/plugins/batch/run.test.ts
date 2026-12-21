@@ -64,12 +64,14 @@ describe('runBatch', () => {
   });
 
   it.each([
-    [false, '/bin/sh'],
-    ['/bin/zsh', '/bin/sh'],
-  ])(
-    "a script's shell: true follows the root shell, not the plugin shell %s (D73)",
-    async (pluginShell, want) => {
-      await run(['--shell', '/bin/sh', 'batch', 'w'], {
+    [['--shell', '/bin/sh'], false, '/bin/sh'],
+    [['--shell', '/bin/sh'], '/bin/zsh', '/bin/sh'],
+    // No named root shell: true stays the OS default.
+    [['--shell-off'], '/bin/zsh', true],
+  ] as const)(
+    "a script's shell: true follows the root shell %j, not the plugin shell %s (D73)",
+    async (root, pluginShell, want) => {
+      await run([...root, 'batch', 'w'], {
         shell: pluginShell,
         scripts: { w: { cmd: 'x', shell: true } },
       });

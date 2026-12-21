@@ -83,8 +83,8 @@ getdotenv batch -r ./services -g "*" --command build
 
 Shell resolution:
 
-- If the resolved script entry is the object form `{ cmd, shell }`, the effective shell is `scripts[name].shell`: `true` there follows the root shell (`--shell`, else the OS default), even when the batch plugin sets its own `shell`; when omitted, the script runs with shell OFF rather than inheriting the root shell.
-- If the resolved script entry is the string form, the root shell setting applies (`--shell` / `--shell-off`).
+- If the resolved script entry is the object form `{ cmd, shell }`, the effective shell is `scripts[name].shell`: `true` there follows the root shell (`--shell` or `rootOptionDefaults.shell`, else the OS default), even when the batch plugin sets its own `shell`; when omitted, the script runs with shell OFF rather than inheriting the root shell.
+- If the resolved script entry is the string form, the batch shell applies: the plugin's `shell`, else the root setting (`--shell` / `--shell-off`).
 
 List mode:
 
