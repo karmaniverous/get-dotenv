@@ -76,16 +76,14 @@ export async function establishAwsSession(
     if (known) applyAwsContext(known.out, ctx, true);
     throw e;
   }
-  // Each key the session sets or removes, as it was (absent stays absent).
-  const before: ProcessEnv = {
-    ...Object.fromEntries(
-      Object.keys(awsSessionEnv(out, process.env)).map((k) => [
-        k,
-        process.env[k],
-      ]),
-    ),
-    ...known?.before,
-  };
+  // Each key the session sets or removes, as it was (absent stays absent);
+  // a refresh restored them above, so these are the pre-session values.
+  const before: ProcessEnv = Object.fromEntries(
+    Object.keys(awsSessionEnv(out, process.env)).map((k) => [
+      k,
+      process.env[k],
+    ]),
+  );
   applyAwsContext(out, ctx, true);
   sessions.set(ctx, { out, before, cfg: inputs });
   return out;
