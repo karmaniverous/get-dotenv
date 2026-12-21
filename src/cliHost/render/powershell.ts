@@ -25,6 +25,12 @@ interface Word {
   text: string;
   /** The first placeholder it holds outside quotes. */
   placeholder: Match | undefined;
+  /** The first placeholder it holds inside quotes. */
+  quotedPlaceholder: Match | undefined;
+  /** The argument PowerShell makes of the word, with values in it. */
+  meaning: string;
+  /** Its meaning depends on expansion (`$`, `@`, `,`, `<`, `>`, or a backtick in `"…"`). */
+  dynamic: boolean;
   /** It holds text a single-quoted rewrite can't keep. */
   unsafe: boolean;
   /** It starts in command position. */
@@ -53,7 +59,19 @@ export const renderPowerShell = (
   const flush = () => {
     if (word === undefined) return;
     const { placeholder, unsafe, text, raw } = word;
-    if (placeholder === undefined) out += raw;
+    const first = placeholder ?? word.quotedPlaceholder;
+    if (windowsPowerShell && first !== undefined) {
+      // Windows PowerShell 5.1 re-quotes a native argument's text by its own
+      // rules, so a word holding a value is rebuilt from what it means.
+      if (word.dynamic)
+        throw values.error(
+          first,
+          'on Windows PowerShell, the word that holds it must not use $, @, comma, < or > outside quotes, or $ or a backtick inside "…"',
+        );
+      out += word.command
+        ? `& ${powerShellLiteral(word.meaning)}`
+        : quoteForShell(word.meaning, shell);
+    } else if (placeholder === undefined) out += raw;
     else if (unsafe)
       throw values.error(
         placeholder,
@@ -70,6 +88,9 @@ export const renderPowerShell = (
       raw: '',
       text: '',
       placeholder: undefined,
+      quotedPlaceholder: undefined,
+      meaning: '',
+      dynamic: false,
       unsafe: false,
       command: commandPosition,
     };
@@ -88,12 +109,17 @@ export const renderPowerShell = (
       if (escaped) {
         w.raw += match.text;
         w.text += match.text;
+        w.meaning += match.text;
       } else if (state === 'bare') {
         w.placeholder ??= match;
         w.raw += match.text;
-        w.text += values.text(match);
+        const value = values.text(match);
+        w.text += value;
+        w.meaning += value;
       } else {
         const value = values.text(match);
+        w.quotedPlaceholder ??= match;
+        w.meaning += value;
         if (value === '--%')
           throw values.error(
             match,
@@ -101,11 +127,6 @@ export const renderPowerShell = (
           );
         if (state === 'single')
           w.raw += value.replace(/['\u2018-\u201B]/g, '$&$&');
-        else if (windowsPowerShell && DOUBLE.test(value))
-          throw values.error(
-            match,
-            'Windows PowerShell cannot pass a double quote inside "…"',
-          );
         else w.raw += value.replace(/[`$"\u201C-\u201E]/g, '`$&');
       }
       continue;
@@ -114,14 +135,17 @@ export const renderPowerShell = (
     if (state !== 'bare') {
       const w = current();
       const closing = state === 'single' ? SINGLE : DOUBLE;
+      if (state === 'double' && (c === '`' || c === '$')) w.dynamic = true;
       if (state === 'double' && c === '`') {
         w.raw += c + next;
         i += 2;
       } else if (closing.test(c) && closing.test(next)) {
         w.raw += c + next;
+        w.meaning += c;
         i += 2;
       } else {
         if (closing.test(c)) state = 'bare';
+        else w.meaning += c;
         w.raw += c;
         i += 1;
       }
@@ -145,14 +169,17 @@ export const renderPowerShell = (
 
     const w = current();
     if (UNSAFE.test(c)) w.unsafe = true;
+    if (/[$@,<>]/.test(c)) w.dynamic = true;
     if (c === '`') {
       w.raw += c + next;
       w.text += next;
+      w.meaning += next;
       i += 2;
       continue;
     }
     if (SINGLE.test(c)) state = 'single';
     else if (DOUBLE.test(c)) state = 'double';
+    else w.meaning += c;
     w.raw += c;
     w.text += c;
     i += 1;

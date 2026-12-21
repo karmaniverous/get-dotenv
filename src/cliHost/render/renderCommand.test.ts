@@ -209,7 +209,7 @@ describe('argv and string forms', () => {
 
   it('shell: true is the OS default shell', () => {
     const expected =
-      process.platform === 'win32' ? "'s3cr3t value'" : "'s3cr3t value'";
+      process.platform === 'win32' ? `'"s3cr3t value"'` : "'s3cr3t value'";
     expect(renderCommand('echo {{env.SECRET}}', data, true)).toBe(
       `echo ${expected}`,
     );
@@ -245,6 +245,14 @@ describe('string insertion per shell', () => {
     ['pwsh', 'echo {{params.e}}', "echo ''"],
     ['powershell.exe', 'echo {{params.e}}', `echo '""'`],
     ['powershell.exe', 'echo {{params.v}}', `echo '"it''s ""q"" $x"'`],
+    ['powershell.exe', 'echo "{{params.v}}"', `echo '"it''s ""q"" $x"'`],
+    [
+      'powershell.exe',
+      'echo a\'b {{params.tool}}\'"c""d"',
+      `echo '"ab nodec""d"'`,
+    ],
+    ['powershell.exe', 'echo "{{params.e}}"', `echo '""'`],
+    ['powershell.exe', '"{{params.tool}}" -v', "& 'node' -v"],
     ['cmd.exe', '{{params.tool}} -v', 'node -v'],
     ['cmd.exe', 'a & {{params.tool}}', 'a & node'],
     ['cmd.exe', 'echo {{params.tool}}', 'echo ^"node^"'],
@@ -270,7 +278,9 @@ describe('string insertion per shell', () => {
     ['pwsh', "echo {{params.tool}}'x'", 'quote the word that holds it'],
     ['pwsh', 'echo `a{{params.tool}}', 'quote the word that holds it'],
     ['pwsh', 'echo "{{params.dd}}"', '--% as its stop-parsing marker'],
-    ['powershell.exe', 'echo "{{params.v}}"', 'cannot pass a double quote'],
+    ['powershell.exe', 'echo "$HOME {{params.tool}}"', 'must not use $'],
+    ['powershell.exe', "echo $a'{{params.tool}}'", 'must not use $'],
+    ['powershell.exe', 'echo "`n{{params.tool}}"', 'must not use $'],
     ['cmd.exe', 'echo "{{params.v}}"', 'cannot carry ", % or a line break'],
     ['cmd.exe', 'x{{params.tool}} -v', 'must be the whole word'],
     ['cmd.exe', '{{params.tool}}x -v', 'must be the whole word'],

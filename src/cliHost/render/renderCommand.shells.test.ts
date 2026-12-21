@@ -50,14 +50,8 @@ const refused = (shell: string, context: Context, v: string): boolean => {
   const inQuotes = context === 'single' || quoted;
   if ((kind === 'pwsh' || kind === 'powershell') && inQuotes && v === '--%')
     return true;
-  if (kind === 'powershell' && quoted) return /["\u201C-\u201E]/.test(v);
   return false;
 };
-
-// Windows PowerShell 5.1 drops an empty native argument written as "" (the
-// design's empty-value guarantee is for outside quotes and the shell off).
-const knownLoss = (shell: string, context: Context, v: string) =>
-  shellKind(shell) === 'powershell' && context === 'double' && v === '';
 
 const contexts = (shell: string): Context[] =>
   shellKind(shell) === 'cmd'
@@ -76,9 +70,7 @@ describe.each(shells)('renderCommand through %s (#104)', (shell) => {
   it.each(contexts(shell))(
     'every hostile value arrives intact %s',
     async (context) => {
-      const values = HOSTILE.filter(
-        (v) => !refused(shell, context, v) && !knownLoss(shell, context, v),
-      );
+      const values = HOSTILE.filter((v) => !refused(shell, context, v));
       const command = [prefix, ...values.map(() => template[context])]
         .join(' ')
         // One placeholder per value: params.v0, params.v1, …
