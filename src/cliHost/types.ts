@@ -118,7 +118,10 @@ export interface RootOptionsShape {
 export interface ScriptDef<TShell extends string | boolean = string | boolean> {
   /** The command string to execute. */
   cmd: string;
-  /** Shell override for this script. */
+  /**
+   * Shell for this script: `false` for none, `true` for the OS default, or a
+   * shell path or name. When omitted, the script runs with the shell off.
+   */
   shell?: TShell | undefined;
   /**
    * Positional param names. The arguments after the script's name bind to
@@ -129,7 +132,10 @@ export interface ScriptDef<TShell extends string | boolean = string | boolean> {
 }
 
 /**
- * Scripts table shape.
+ * Scripts table shape: each key is a one-word script name, each value a
+ * command string or a {@link ScriptDef}. The command may use the
+ * `{{pkg.…}}`, `{{env.…}}` and `{{params.…}}` placeholders, rendered when it
+ * runs.
  */
 export type ScriptsTable<TShell extends string | boolean = string | boolean> =
   Record<string, string | ScriptDef<TShell>>;

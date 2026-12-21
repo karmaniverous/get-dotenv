@@ -31,23 +31,16 @@ If your plugin exposes a config shape, export a Zod schema and attach it to your
 
 ```ts
 import { z } from 'zod';
-import { definePlugin } from '@karmaniverous/get-dotenv/cliHost';
+import {
+  definePlugin,
+  scriptsTableSchema,
+} from '@karmaniverous/get-dotenv/cliHost';
 
 export const MyPluginConfigSchema = z.object({
   toolPath: z.string().optional(),
-  // Rare, CLI-driven case only: plugin-scoped scripts
-  scripts: z
-    .record(
-      z.string(),
-      z.union([
-        z.string(),
-        z.object({
-          cmd: z.string(),
-          shell: z.union([z.string(), z.boolean()]).optional(),
-        }),
-      ]),
-    )
-    .optional(),
+  // Rare, CLI-driven case only: plugin-scoped scripts, checked as the host
+  // checks root scripts (one-word names, { cmd, shell?, params? } entries)
+  scripts: scriptsTableSchema.optional(),
 });
 export type MyPluginConfig = z.infer<typeof MyPluginConfigSchema>;
 
@@ -97,7 +90,7 @@ export const myPlugin = () => {
 
 ## Plugin-scoped scripts (rare)
 
-For CLI‑driven, arbitrary‑command plugins (like cmd/batch), you may offer `plugins.<mount-path>.scripts`. Prefer plugin‑scoped scripts over root scripts for clarity, and optionally fall back to root scripts when it improves UX. Use the object form to allow rare per‑script shell overrides; otherwise rely on the root shell. Inside your plugin code, prefer `plugin.readConfig(cli)` to access your validated slice.
+For CLI‑driven, arbitrary‑command plugins (like cmd/batch), you may offer `plugins.<mount-path>.scripts`. Prefer plugin‑scoped scripts over root scripts for clarity, and optionally fall back to root scripts when it improves UX. Use the object form to allow rare per‑script shell overrides; otherwise rely on the root shell. Validate the table with the exported `scriptsTableSchema` (above), so your users get the same checks and errors as for root scripts, `params` included. Look scripts up with `resolveScript` and render them with `renderCommand`; see [Executing commands](./exec.md#scripts-params-and-placeholders). Inside your plugin code, prefer `plugin.readConfig(cli)` to access your validated slice.
 
 ## Options that take vars-style pairs
 
