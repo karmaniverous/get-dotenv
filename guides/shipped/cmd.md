@@ -25,13 +25,13 @@ import { cmdPlugin } from '@karmaniverous/get-dotenv/plugins/cmd';
 getdotenv cmd [command...]
 ```
 
-Positional tokens are used as the command payload. The plugin resolves scripts and shell settings using shared helpers and executes the child with:
+Positional tokens are used as the command payload. The plugin looks the command up in the scripts table (a script, with its arguments when it declares `params`), renders its placeholders, and executes the child with:
 
 - Explicit env injection: `{ ...process.env, ...ctx.dotenv }`
 - `stdio`: inherits by default; enable capture with `--capture` or `GETDOTENV_STDIO=pipe`
 - Shell resolution: uses the scripts table when present; object-form scripts `{ cmd, shell }` require an explicit `shell` (omission currently results in shell-off rather than inheriting the root shell)
 
-Shell-off note: when `--shell-off` is active and you run `node -e/--eval`, the runner preserves argv tokens (and normalizes one layer of outer quotes on the code argument) to avoid lossy re-tokenization across platforms.
+Shell-off note: when `--shell-off` is active and you run `node -e/--eval`, the runner preserves argv tokens (and normalizes one layer of outer quotes on the code argument) to avoid lossy re-tokenization across platforms. This check runs before placeholders are rendered: a placeholder's value in the code argument goes in as is, and a command whose program is a placeholder (`{{env.NODE_BIN}} -e …`) is not treated as an eval. See [Scripts, params and placeholders](../scripts.md#how-values-are-quoted).
 
 ## Parent alias
 
@@ -85,6 +85,32 @@ Note: The `expand` option applies only to the parent alias; positional arguments
 ## Diagnostics
 
 Use `--trace [keys...]` to print concise lines to stderr before spawning the child, indicating the origin and value composition for each key. Useful in CI and for debugging overlays.
+
+## Params and placeholders
+
+A script that declares `params` takes exactly that many arguments, and any command `cmd` runs can use `{{pkg.…}}`, `{{env.…}}` and `{{params.…}}`. See [Scripts, params and placeholders](../scripts.md) for the full rules.
+
+```json
+{
+  "scripts": {
+    "deploy-preview": {
+      "cmd": "git push -f origin HEAD:refs/heads/preview/{{params.target}}",
+      "params": ["target"]
+    }
+  }
+}
+```
+
+```bash
+getdotenv cmd deploy-preview bali   # git push -f origin HEAD:refs/heads/preview/bali
+getdotenv deploy-preview bali       # the same: cmd is the default command
+getdotenv cmd echo '{{pkg.version}}'
+```
+
+- `pkg` is the nearest `package.json` at or above the current directory.
+- With a shell, typed positionals are joined with spaces as written and rendered as one string; with `--shell-off`, each positional is one argument and a value goes in as is.
+- A wrong argument count prints the script's usage, and a placeholder with no value is a render error. Either way `cmd` exits 1 with nothing run.
+- `--debug` prints the command as written on the `*** command ***` line, and the rendered command on the `[getdotenv:run] exec` line.
 
 ## Scripts table and shell overrides
 

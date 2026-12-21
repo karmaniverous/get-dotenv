@@ -51,7 +51,7 @@ JSON/YAML (data only, always-on; no-op when no files are present):
     - Entropy: `warnEntropy`, `entropyThreshold`, `entropyMinLength`, `entropyWhitelist`.
     - Rejected in every format (the config is invalid): `dynamic` (use the top-level `dynamic` of a JS/TS config) and `logger`.
   - rootOptionVisibility?: Partial<Record<keyof RootOptionsShape, boolean>> — help‑time visibility (false hides a flag; true shows it again, undoing a lower layer’s false).
-  - scripts?: Record<string, string | { cmd: string; shell?: string | boolean }>
+  - scripts?: Record<string, string | { cmd: string; shell?: string | boolean; params?: string[] }> — names are one word; see [Scripts, params and placeholders](./scripts.md)
   - vars?: Record<string, string> (global, public)
   - envVars?: Record<string, Record<string, string>> (per‑env, public)
   - plugins?: Record<string, unknown>
@@ -132,6 +132,7 @@ There are three distinct expansion stages:
 - Root option parse-time expansion (CLI only): selected root option values (for example `--env`, `--output-path`, `--dotenv-token`, `--private-token`, `--dynamic-path`, `--paths`) are dotenv-expanded once against `process.env` via an option parser; they do not see `{ ...ctx.dotenv }`. `--vars` is not one of them: its values are expanded once, in the vars layer, so `-v 'P=\$5'` sets `P` to `$5`.
 - Dotenv/config composition expansion (host): dotenv values from files, config `vars`/`envVars` and explicit vars (`--vars`, programmatic `vars`) are expanded progressively during composition, each against `process.env` overlaid with the values composed so far (composed values win); later keys can reference earlier ones. A referenced value is substituted verbatim, as composed, and never expanded again: with `.env` `P=\$5`, config `vars: { Q: '$P' }` gives `Q=$5`. While a key is being expanded, a reference to it sees the value composed before it, else counts as unset.
 - Per-plugin interpolation: before validation and `afterResolve`, the host deep-interpolates each plugin’s config slice (string leaves only) once against `{ ...ctx.dotenv, ...process.env }` (process.env wins).
+- Placeholders (`{{pkg.…}}`, `{{env.…}}`, `{{params.…}}`) are not expansion: they are rendered at run time, as the last step before a command is spawned, and their values are not `$`-expanded. Root `scripts` reach the shell with `$` untouched. See [Scripts, params and placeholders](./scripts.md).
 
 Notes:
 
@@ -345,6 +346,22 @@ Then:
 getdotenv cmd bash-only
 getdotenv cmd plain
 ```
+
+A script can declare positional `params` and use the `{{pkg.…}}`, `{{env.…}}` and `{{params.…}}` placeholders, which are rendered when it runs:
+
+```json
+{
+  "scripts": {
+    "deploy-preview": {
+      "cmd": "git push -f origin HEAD:refs/heads/preview/{{params.target}}",
+      "params": ["target"]
+    },
+    "switch-release": "git switch release/{{pkg.version}}"
+  }
+}
+```
+
+`getdotenv deploy-preview bali` then runs `git push -f origin HEAD:refs/heads/preview/bali`. Each entry is checked when the config loads: a script name must be one word, an object entry needs a string `cmd`, and each param name must match `^[A-Za-z_][A-Za-z0-9_]*$` and appear once. A broken entry makes the config invalid, and the error names it. Unknown keys in an object entry are dropped. See [Scripts, params and placeholders](./scripts.md).
 
 One script is built in: `git-status` runs `git status -s -u -b` (the `## <branch>` line, then short status with untracked files) with `shell: true`, the OS default shell (PowerShell on Windows, `/bin/bash` elsewhere). Its command uses no shell operators, so it works under PowerShell 5.1, which has no `&&`. When you write a script for that default shell on Windows, do the same. Config scripts are merged with it.
 

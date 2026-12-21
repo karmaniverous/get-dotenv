@@ -97,7 +97,7 @@ When using the shipped CLI host (or embedding it via `createCli`/`GetDotenvCli`)
   - `warnEntropy`, `entropyThreshold`, `entropyMinLength`, `entropyWhitelist` (added to the built-in whitelist)
   - Rejected in every format: `dynamic` (use the top-level JS/TS `dynamic`) and `logger`.
 - `rootOptionVisibility?: { [rootKey]: boolean }`
-- `scripts?: Record<string, string | { cmd: string; shell?: string | boolean }>`
+- `scripts?: Record<string, string | { cmd: string; shell?: string | boolean; params?: string[] }>` (names are one word; param names match `^[A-Za-z_][A-Za-z0-9_]*$`, no duplicates; a broken entry makes the config invalid; unknown keys in an object entry are dropped)
 - `vars?: Record<string, string>` (global/public vars)
 - `envVars?: Record<string, Record<string, string>>` (per-env/public vars)
 - `plugins?: Record<string, unknown>` (per-plugin config slices)

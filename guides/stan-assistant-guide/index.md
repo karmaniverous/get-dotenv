@@ -58,7 +58,8 @@ Use this section when you need a “what do I import?” answer quickly.
   - Plugin authoring: `definePlugin` (returns a plugin with `readConfig` and `createPluginDynamicOption`)
   - Execution: `runCommand`, `runCommandResult`, `shouldCapture`, `buildSpawnEnv`, `ensureForce`
   - Option bag: `readMergedOptions`
-  - Shell/scripting: `resolveCommand`, `resolveShell`, `defineScripts`
+  - Shell/scripting: `resolveScript`, `ScriptUsageError`, `resolveCommand`, `resolveShell`, `defineScripts`, `scriptSchema`, `scriptsTableSchema`
+  - Placeholders: `renderCommand`, `RenderError`, `RenderData`
   - Helpers: `getRootCommand`, `composeNestedEnv`, `maybePreserveNodeEvalArgv`
   - Qualified options: `normalizeArgv`, `NormalizeArgvError`, `terminatorName`
 - Config (`@karmaniverous/get-dotenv/config`):
@@ -275,7 +276,7 @@ JSON/YAML configs are data-only. JS/TS configs may include dynamic + schema.
 
 - `rootOptionDefaults?: { ... }` (root CLI defaults; collapsed families; see below)
 - `rootOptionVisibility?: { [rootKey]: boolean }` (help-time only; false hides options, true shows them again)
-- `scripts?: Record<string, string | { cmd: string; shell?: string | boolean }>`
+- `scripts?: Record<string, string | { cmd: string; shell?: string | boolean; params?: string[] }>` (see [Scripts, params and placeholders](../scripts.md))
 - `vars?: Record<string, string>` (global/public vars)
 - `envVars?: Record<string, Record<string, string>>` (per-env/public vars)
 - `plugins?: Record<string, unknown>` (per-plugin config slices keyed by realized mount path, e.g. `aws/whoami`)
@@ -492,6 +493,10 @@ Use shared helpers:
 
 - `resolveCommand(scripts, input)` resolves `scripts[input]` (string or `{ cmd }`) or returns `input`. Only the table's own keys count: an inherited property name such as `toString` returns `input`.
 - `resolveShell(scripts, input, rootShell)` uses `scripts[input].shell` if object form, else uses `rootShell` (or false when absent).
+- `resolveScript(scripts, input)` (input: string or argv) looks up the whole input first, then the first word of a script that declares `params`; the remaining words bind to the params in order. Returns `{ script, params }` or `{ command }`; throws `ScriptUsageError` when the count differs from the params declared. A script without params is found only by its whole name.
+- `renderCommand(command, { pkg?, env, params? }, shell)` replaces `{{pkg.…}}`, `{{env.…}}` and `{{params.…}}` (other `{{…}}` untouched; `\{{` escapes). A string with a shell stays a string, each value quoted for the shell and its position; argv (or a string with `shell: false`) becomes argv, a value per argument. Throws `RenderError` (message names command and placeholder, never a value).
+- Spawn rendered shell-off argv with `runCommand(argv, false, { verbatimArgs: true })`; without it, matching outer quotes are stripped from each argument.
+- The shipped `cmd`, `batch` (per directory, `pkg` per target) and `aws` forward (with `env` from before the session) all do resolve → render → spawn. See [Scripts, params and placeholders](../scripts.md).
 
 ### Shell-off + `node -e` (avoid lossy tokenization)
 
@@ -605,7 +610,8 @@ Use this section when you need a “what do I import?” answer quickly.
   - Plugin authoring: `definePlugin` (returns a plugin with `readConfig` and `createPluginDynamicOption`)
   - Execution: `runCommand`, `runCommandResult`, `shouldCapture`, `buildSpawnEnv`
   - Option bag: `readMergedOptions`
-  - Shell/scripting: `resolveCommand`, `resolveShell`, `defineScripts`
+  - Shell/scripting: `resolveScript`, `ScriptUsageError`, `resolveCommand`, `resolveShell`, `defineScripts`, `scriptSchema`, `scriptsTableSchema`
+  - Placeholders: `renderCommand`, `RenderError`, `RenderData`
   - Helpers: `getRootCommand`, `composeNestedEnv`, `maybePreserveNodeEvalArgv`
   - Qualified options: `normalizeArgv`, `NormalizeArgvError`, `terminatorName`
 - Plugins (`@karmaniverous/get-dotenv/plugins`):

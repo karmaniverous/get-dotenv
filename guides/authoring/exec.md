@@ -15,7 +15,9 @@ This guide explains expansion timing (including dotenv‑style expansion of CLI 
 
 ## Where expansion happens
 
-- Config‑derived strings (including plugin config and global scripts) are interpolated by the host before your plugin runs. Interpolation uses dotenv syntax against `{ ...ctx.dotenv, ...process.env }` (process.env wins), so these values arrive pre‑expanded once. Treat them as final; avoid re‑expanding to prevent surprises.
+- Plugin config slices (`plugins.<mount-path>`, including any `scripts` table inside one) are interpolated by the host before your plugin runs. Interpolation uses dotenv syntax against `{ ...ctx.dotenv, ...process.env }` (process.env wins), so these values arrive pre‑expanded once. Treat them as final; avoid re‑expanding to prevent surprises.
+- The root `scripts` table is not interpolated: its commands reach the shell with `$` untouched, and the shell expands `$VAR` in the child.
+- Placeholders (`{{pkg.…}}`, `{{env.…}}`, `{{params.…}}`) are not expansion. `renderCommand` replaces them as the last step before the spawn, and their values are not `$`-expanded. See [Scripts, params and placeholders](#scripts-params-and-placeholders).
 - Runtime inputs (argv/flags you parse): you choose. If you want pre‑expansion, call a dotenv expander once (e.g., `dotenvExpandFromProcessEnv`); otherwise rely on the shell to expand. Document the behavior so users understand quoting implications.
 - Built‑in parity note:
   - The parent‑level alias (`--cmd 'node -e "…"'`) expands the alias value once before execution.
@@ -326,6 +328,18 @@ const argv = maybePreserveNodeEvalArgv(args);
 // pass argv directly to execa(...)
 ```
 
+## Scripts, params and placeholders
+
+The host exports what the shipped `cmd`, `batch` and `aws` use, from `@karmaniverous/get-dotenv/cliHost`:
+
+- `resolveScript(scripts, input)` looks a command up: the whole input first (as `resolveCommand` does), then the first word of a script that declares `params`, whose remaining words bind to those params. It returns `{ script, params }` or `{ command }`, and throws `ScriptUsageError` (with `script` and `usage`) when the argument count is wrong. `resolveCommand` and `resolveShell` are unchanged and still look up the whole input only.
+- `renderCommand(command, data, shell)` replaces the placeholders, given `{ pkg, env, params }`. `pkg` may be a function, called only when the command uses `{{pkg.…}}`. A string with a shell is rendered with that shell's quoting rules and stays a string. Argv, or a string with the shell off, comes back as argv with each value as one argument. It throws `RenderError` (with `placeholder`), whose message names the command as written and the placeholder, never the value.
+- `runCommand` and `runCommandResult` take `verbatimArgs: true`, which passes shell-off argv as given. Without it, each argument loses matching outer quotes, which would change a rendered value.
+
+Render only commands your users type or configure. Commands your plugin builds itself (a tool call with argv from flags) need no rendering: pass them to `runCommand` as they are.
+
+The renderer follows each shell's quoting, not every piece of its syntax. Commands that evaluate their arguments (`eval`, `bash -c`, `Invoke-Expression` and the like) evaluate a value put in them, so document that for your users as you would for `$VAR`.
+
 ## Double‑expansion and safety
 
 - Config strings are already interpolated once by the host. Do not re‑expand them in your plugin. If you need a late expansion step, do it exactly once and document it.
@@ -381,17 +395,22 @@ Notes:
 
 ### CLI‑driven (scripts optional, rare per‑script override)
 
+The shipped `cmd` and `batch` follow this pattern: look the input up with `resolveScript`, render it with `renderCommand`, and spawn it with `verbatimArgs` so rendered values arrive as is.
+
 ```ts
+import { readFileSync } from 'node:fs';
+
 import { buildSpawnEnv } from '@karmaniverous/get-dotenv';
 import {
   definePlugin,
-  maybePreserveNodeEvalArgv,
   readMergedOptions,
-  resolveCommand,
-  resolveShell,
+  renderCommand,
+  RenderError,
+  resolveScript,
   runCommand,
-  shouldCapture,
+  ScriptUsageError,
   type ScriptsTable,
+  shouldCapture,
 } from '@karmaniverous/get-dotenv/cliHost';
 
 export const runPlugin = () => {
@@ -400,43 +419,64 @@ export const runPlugin = () => {
     setup(cli) {
       cli
         .argument('[command...]')
-        .action(async (commandParts, _opts, thisCommand) => {
+        .action(async (commandParts: string[], _opts, thisCommand) => {
           const bag = readMergedOptions(thisCommand);
           const ctx = cli.getCtx();
           const env = buildSpawnEnv(process.env, ctx.dotenv);
-
-          const input = Array.isArray(commandParts)
-            ? commandParts.map(String).join(' ')
-            : '';
-          if (!input) {
+          if (commandParts.length === 0) {
             console.log('Provide a script name or a raw command');
             return;
           }
-          // Prefer plugin-scoped scripts first (rare), then optionally fall back to root scripts
+          // Plugin-scoped scripts (rare), else the root table.
           const { scripts: pluginScripts } = plugin.readConfig<{
             scripts?: ScriptsTable;
           }>(cli);
-          const rootScripts = bag.scripts;
-          const scripts = pluginScripts ?? rootScripts;
-          const resolvedCmd = resolveCommand(scripts, input);
+          const scripts = pluginScripts ?? bag.scripts;
 
-          // Precedence: per-script shell (object form) > root shell
-          const shell = resolveShell(scripts, input, bag.shell);
-          const capture = shouldCapture(bag.capture);
+          try {
+            // A script (with its bound params) or the typed command.
+            const found = resolveScript(scripts, commandParts);
+            const command =
+              'command' in found
+                ? found.command
+                : typeof found.script === 'string'
+                  ? found.script
+                  : found.script.cmd;
+            // Per-script shell (object form, off when omitted) > root shell.
+            const shell =
+              'script' in found && typeof found.script === 'object'
+                ? (found.script.shell ?? false)
+                : (bag.shell ?? false);
+            const params = 'params' in found ? found.params : {};
 
-          // Preserve argv only when shell-off and the command wasn't remapped by scripts.
-          const argvIn = Array.isArray(commandParts)
-            ? commandParts.map(String)
-            : [];
-          const commandArg =
-            shell === false && resolvedCmd === input
-              ? maybePreserveNodeEvalArgv(argvIn)
-              : resolvedCmd;
-
-          await runCommand(commandArg, shell, {
-            env,
-            stdio: capture ? 'pipe' : 'inherit',
-          });
+            const rendered = renderCommand(
+              command,
+              {
+                // Read only when the command uses {{pkg.…}}.
+                pkg: () =>
+                  JSON.parse(readFileSync('package.json', 'utf8')) as Record<
+                    string,
+                    unknown
+                  >,
+                env,
+                params,
+              },
+              shell,
+            );
+            process.exitCode = await runCommand(rendered, shell, {
+              env,
+              stdio: shouldCapture(bag.capture) ? 'pipe' : 'inherit',
+              // Rendered values arrive as is, outer quotes included.
+              verbatimArgs: true,
+            });
+          } catch (e) {
+            if (e instanceof ScriptUsageError || e instanceof RenderError) {
+              console.error(e.message);
+              process.exitCode = 1;
+              return;
+            }
+            throw e;
+          }
         });
     },
   });
@@ -446,9 +486,13 @@ export const runPlugin = () => {
 
 Notes:
 
-- Commands typed at the CLI may be a script name or a raw command.
-- Prefer plugin‑scoped `plugins.<mount-path>.scripts` for clarity; fall back to root scripts when it’s helpful.
-- Rarely, the object form `{ cmd, shell }` lets a single script request a different shell; otherwise the root shell applies.
+- Commands typed at the CLI may be a script name (with its arguments, when it declares `params`) or a raw command. See [Scripts, params and placeholders](../scripts.md) for the lookup and render rules.
+- With a shell, this example renders typed positionals as argv, so `runCommand` quotes each one for the shell (as `batch` does). The shipped `cmd` instead joins them with spaces into one string first, so the shell reads them as written (`$HOME`, pipes). Join `commandParts` when you want `cmd`'s behaviour.
+- Prefer plugin‑scoped `plugins.<mount-path>.scripts` for clarity; fall back to root scripts when it’s helpful. Validate a plugin's own table with the exported `scriptsTableSchema` (see [Config](./config.md)).
+- Rarely, the object form `{ cmd, shell }` lets a single script request a different shell; it runs with the shell off when `shell` is omitted. A string script uses the root shell.
+- `pkg` here is the current directory's `package.json`. The shipped plugins read the nearest one at or above the run directory, and only when the command uses `{{pkg.…}}`.
+- With `verbatimArgs: true` and the shell off, the arguments a user typed keep any outer quotes. The shipped plugins strip matching outer quotes from each typed argument after the first, repeatedly (call `stripOne` until the argument stops changing), before rendering, as `runCommand` does without `verbatimArgs`. That keeps the 8.2.1 behaviour for typed input.
+- Usage and render errors name the script or placeholder, never a value; print the message and exit 1 with nothing run.
 
 See also:
 
