@@ -110,7 +110,15 @@ describe('cmd renders placeholders (#105)', () => {
   });
 
   it('renders pkg and env, joining shell positionals as one string', async () => {
-    await run(['cmd', 'echo', '{{pkg.version}}', '{{env.GD_RENDER_X}}']);
+    // A POSIX shell, whatever the OS (nothing is spawned).
+    await run([
+      '--shell',
+      '/bin/bash',
+      'cmd',
+      'echo',
+      '{{pkg.version}}',
+      '{{env.GD_RENDER_X}}',
+    ]);
     expect(lastSpawn()).toEqual({
       command: `echo ${version} 'a; echo b'`,
     });

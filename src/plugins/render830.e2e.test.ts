@@ -219,10 +219,12 @@ describe('8.3.0 placeholders (#105)', () => {
   );
 
   it.runIf(isWin)('the Windows render errors fire', async () => {
-    const ps = await run(['-c', 'node probe.mjs $x{{env.APP}}'], {
+    // Positionals: the -c value would be dotenv-expanded, dropping `$x`.
+    const ps = await run(['cmd', 'node', 'probe.mjs', '$x{{env.APP}}'], {
       mode: 'child',
     });
     expect(ps.exitCode).toBe(1);
+    expect(ps.children).toEqual([]);
     const cmdExe = await run(
       ['--shell', 'cmd.exe', '-c', 'node probe.mjs "{{env.HOSTILE}}"'],
       { mode: 'child' },
@@ -291,6 +293,7 @@ describe('8.3.0 logs (#105)', () => {
     );
     const out = `${r.stdout}\n${r.stderr}`;
     expect(out).toContain("'node probe.mjs {{env.APP}}'");
-    expect(out).toContain("command: 'node probe.mjs base'");
+    // powershell.exe quotes the rendered word: 'base'.
+    expect(out).toMatch(/command: .node probe\.mjs '?base'?./);
   });
 });
