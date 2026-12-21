@@ -26,11 +26,15 @@ const dbg = (...args: unknown[]) => {
 export interface ExecNormalizedOptions
   extends RunCommandOptions, RunCommandResultOptions {}
 
-// Strip repeated symmetric outer quotes (single or double) until stable.
-// This is safe for argv arrays passed to execa (no quoting needed) and avoids
-// passing quote characters through to Node (e.g., for `node -e "<code>"`).
-// Handles stacked quotes from shells like PowerShell: """code""" -> code.
-
+/**
+ * Strip repeated symmetric outer quotes (single or double) until stable.
+ * This is safe for argv arrays passed to execa (no quoting needed) and
+ * avoids passing quote characters through to Node (for example
+ * `node -e "<code>"`). Handles stacked quotes from shells like PowerShell:
+ * `"""code"""` becomes `code`.
+ *
+ * @param s - An argument.
+ */
 export const stripOuterQuotes = (s: string): string => {
   let out = s;
   // Stop as soon as the ends are asymmetric or no quotes remain.

@@ -13,15 +13,21 @@ import type { ExecShellCommandBatchOptions } from './types';
 
 /** Result of a single parallel directory execution. */
 export interface ParallelResult {
+  /** The run directory. */
   dirPath: string;
+  /** The command's exit code (1 when it could not be rendered or run). */
   exitCode: number;
+  /** Captured stdout. */
   stdout: string;
+  /** Captured stderr. */
   stderr: string;
+  /** Why the command could not be run, when it threw. */
   error?: unknown;
   /** Why the command could not be rendered in this directory. */
   renderError?: string;
 }
 
+/** The batch's logger. */
 export type BatchLogger = ExecShellCommandBatchOptions['logger'];
 
 /**
@@ -34,10 +40,15 @@ export interface DirectoryRun {
    * `verbatimArgs`, or why it can't be rendered there.
    */
   render: (cwd: string) => Attempt<string | string[]>;
+  /** The effective shell. */
   shell: ExecShellCommandBatchOptions['shell'];
+  /** The child env, the same for every directory. */
   env: ReturnType<typeof buildSpawnEnv>;
+  /** The `CMD:` line: the command as written. */
   headerCommand: string;
+  /** Whether a failed directory doesn't stop or fail the batch. */
   ignoreErrors: boolean | undefined;
+  /** The batch's logger. */
   logger: BatchLogger;
 }
 

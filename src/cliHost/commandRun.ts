@@ -95,7 +95,18 @@ export const renderForSpawn = (
 
 /** What {@link attempt} got: the value, or a usage or render error's message. */
 export type Attempt<T> =
-  { ok: true; value: T } | { ok: false; message: string };
+  | {
+      /** It worked. */
+      ok: true;
+      /** What `fn` returned. */
+      value: T;
+    }
+  | {
+      /** It failed with a usage or render error. */
+      ok: false;
+      /** The error's message. */
+      message: string;
+    };
 
 /**
  * Run `fn`, turning a `ScriptUsageError` or `RenderError` into its message
