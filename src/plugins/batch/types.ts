@@ -69,6 +69,12 @@ export interface ExecShellCommandBatchOptions {
    */
   command?: string | string[];
   /**
+   * A script's bound params, which its `{{params.…}}` placeholders read;
+   * `{}` (or absent) for a typed command. The command is rendered in each
+   * target directory, with that directory's `package.json` as `pkg`.
+   */
+  params?: Record<string, string>;
+  /**
    * Maximum number of concurrent executions when {@link ExecShellCommandBatchOptions.parallel} is true.
    * Defaults to {@link defaultConcurrency}.
    */

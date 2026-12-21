@@ -8,7 +8,9 @@ import { packageDirectory } from 'package-directory';
 import path from 'path';
 
 import { buildSpawnEnv, composeNestedEnv } from '@/src/cliHost';
+import { renderForSpawn } from '@/src/cliHost/commandRun';
 import { shouldCapture } from '@/src/cliHost/exec';
+import { pkgReader } from '@/src/cliHost/render/pkg';
 
 import {
   type BatchLogger,
@@ -91,6 +93,7 @@ export const execShellCommandBatch = async ({
   list,
   logger,
   parallel,
+  params,
   pkgCwd,
   rootPath,
   shell,
@@ -154,14 +157,21 @@ export const execShellCommandBatch = async ({
     process.exit(1);
   }
 
-  // Compose child env overlay once (shared across all paths).
+  // Compose the child env once (shared across all paths); each directory
+  // renders the command with its own package.json.
+  const env = buildSpawnEnv(
+    process.env,
+    composeNestedEnv(getDotenvCliOptions ?? {}, dotenvEnv ?? {}),
+  );
   const run: DirectoryRun = {
-    command: validCommand,
+    render: (cwd) =>
+      renderForSpawn(
+        validCommand,
+        { pkg: pkgReader(cwd), env, params: params ?? {} },
+        shell,
+      ),
     shell,
-    env: buildSpawnEnv(
-      process.env,
-      composeNestedEnv(getDotenvCliOptions ?? {}, dotenvEnv ?? {}),
-    ),
+    env,
     headerCommand,
     ignoreErrors,
     logger,

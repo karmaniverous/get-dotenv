@@ -1,10 +1,12 @@
 /**
  * Running a batch command in each target directory: sequentially (stopping
  * at the first failure) or in a bounded parallel pool (buffering output and
- * reporting failures). Spawns child processes.
+ * reporting failures). Each directory renders its own command first; a
+ * render error fails that directory with exit code 1. Spawns child
+ * processes.
  */
 import type { buildSpawnEnv } from '@/src/cliHost';
-import { runCommand, runCommandResult } from '@/src/cliHost';
+import { RenderError, runCommand, runCommandResult } from '@/src/cliHost';
 
 import type { ExecShellCommandBatchOptions } from './types';
 
@@ -15,13 +17,24 @@ export interface ParallelResult {
   stdout: string;
   stderr: string;
   error?: unknown;
+  /** Why the command could not be rendered in this directory. */
+  renderError?: string;
 }
 
 export type BatchLogger = ExecShellCommandBatchOptions['logger'];
 
-/** What every directory run needs: the command, its shell and the child env. */
+/**
+ * What every directory run needs: the command rendered for a directory, its
+ * shell and the child env.
+ */
 export interface DirectoryRun {
-  command: string | string[];
+  /**
+   * The command rendered for a run directory, for `runCommand` with
+   * `verbatimArgs`.
+   *
+   * @throws `RenderError` when it can't be rendered there.
+   */
+  render: (cwd: string) => string | string[];
   shell: ExecShellCommandBatchOptions['shell'];
   env: ReturnType<typeof buildSpawnEnv>;
   headerCommand: string;
@@ -74,10 +87,14 @@ const runPool = async (
         const dirPath = paths[idx] as string;
         active++;
 
-        runCommandResult(run.command, run.shell, {
-          cwd: dirPath,
-          env: run.env,
-        })
+        Promise.resolve()
+          .then(() =>
+            runCommandResult(run.render(dirPath), run.shell, {
+              cwd: dirPath,
+              env: run.env,
+              verbatimArgs: true,
+            }),
+          )
           .then((res) => {
             results[idx] = {
               dirPath,
@@ -87,13 +104,22 @@ const runPool = async (
             };
           })
           .catch((err: unknown) => {
-            results[idx] = {
-              dirPath,
-              exitCode: 1,
-              stdout: '',
-              stderr: String(err),
-              error: err,
-            };
+            results[idx] =
+              err instanceof RenderError
+                ? {
+                    dirPath,
+                    exitCode: 1,
+                    stdout: '',
+                    stderr: '',
+                    renderError: err.message,
+                  }
+                : {
+                    dirPath,
+                    exitCode: 1,
+                    stdout: '',
+                    stderr: String(err),
+                    error: err,
+                  };
           })
           .finally(() => {
             active--;
@@ -134,6 +160,7 @@ export const runParallel = async (
 
   for (const result of results) {
     logDirectoryHeader(logger, result.dirPath, run.headerCommand);
+    if (result.renderError !== undefined) logger.error(result.renderError);
     writeCaptured(process.stdout, result.stdout);
     writeCaptured(process.stderr, result.stderr);
     if (result.exitCode !== 0) failures.push(result);
@@ -169,13 +196,15 @@ export const runSequential = async (
 
     let exitCode: number;
     try {
-      exitCode = await runCommand(run.command, run.shell, {
+      exitCode = await runCommand(run.render(p), run.shell, {
         cwd: p,
         env: run.env,
         stdio: capture ? 'pipe' : 'inherit',
+        verbatimArgs: true,
       });
     } catch (error) {
-      if (!run.ignoreErrors) throw error;
+      if (error instanceof RenderError) logger.error(error.message);
+      else if (!run.ignoreErrors) throw error;
       exitCode = 1;
     }
     if (exitCode !== 0 && !run.ignoreErrors) {
