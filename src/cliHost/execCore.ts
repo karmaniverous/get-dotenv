@@ -31,7 +31,7 @@ export interface ExecNormalizedOptions
 // passing quote characters through to Node (e.g., for `node -e "<code>"`).
 // Handles stacked quotes from shells like PowerShell: """code""" -> code.
 
-const stripOuterQuotes = (s: string): string => {
+export const stripOuterQuotes = (s: string): string => {
   let out = s;
   // Stop as soon as the ends are asymmetric or no quotes remain.
   for (let next = stripOne(out); next !== out; next = stripOne(out)) out = next;
@@ -121,16 +121,22 @@ const runExeca = async (
 
 /**
  * A shell-off command as a file and its arguments: a string is tokenized, an
- * argv array keeps its tokens (outer quotes stripped from the arguments).
+ * argv array keeps its tokens (outer quotes stripped from the arguments
+ * unless `verbatim`).
  */
 const plainArgv = (
   command: string | readonly string[],
+  verbatim: boolean,
 ): { file: string | undefined; args: string[] } => {
   if (typeof command === 'string') {
     const tokens = tokenize(command);
     return { file: tokens[0], args: tokens.slice(1) };
   }
-  return { file: command[0], args: command.slice(1).map(stripOuterQuotes) };
+  const args = command.slice(1);
+  return {
+    file: command[0],
+    args: verbatim ? args : args.map(stripOuterQuotes),
+  };
 };
 
 /**
@@ -157,7 +163,7 @@ export async function execNormalized(
   };
 
   if (shell === false) {
-    const { file, args } = plainArgv(command);
+    const { file, args } = plainArgv(command, opts.verbatimArgs === true);
     if (!file) return { ...NOTHING_RUN };
     dbg('exec (plain)', { file, args, stdio });
     return runExeca('plain', () => execa(file, args, execaOptions));

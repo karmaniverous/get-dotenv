@@ -59,6 +59,14 @@ export interface RunCommandResultOptions {
    * Optional timeout (ms). Kills the child with SIGKILL on expiry.
    */
   timeoutMs?: number;
+  /**
+   * With the shell off, pass an argv array's arguments exactly as given.
+   * By default each argument loses matching outer quotes (`"x"` and `'x'`
+   * become `x`, repeatedly). Set it for argv that `renderCommand` produced,
+   * so a rendered value reaches the child unchanged. A command string, and
+   * any command run through a shell, is not affected.
+   */
+  verbatimArgs?: boolean;
 }
 
 /**
@@ -87,6 +95,14 @@ export interface RunCommandOptions {
    * to stdout and its stderr to stderr.
    */
   stdio?: 'inherit' | 'pipe';
+  /**
+   * With the shell off, pass an argv array's arguments exactly as given.
+   * By default each argument loses matching outer quotes (`"x"` and `'x'`
+   * become `x`, repeatedly). Set it for argv that `renderCommand` produced,
+   * so a rendered value reaches the child unchanged. A command string, and
+   * any command run through a shell, is not affected.
+   */
+  verbatimArgs?: boolean;
 }
 
 /**
@@ -136,6 +152,7 @@ export async function runCommandResult(
     cwd?: string | URL;
     env?: NodeJS.ProcessEnv;
     timeoutMs?: number;
+    verbatimArgs?: boolean;
   } = { stdio: 'pipe' };
   if (opts.cwd !== undefined) {
     coreOpts.cwd = opts.cwd;
@@ -146,6 +163,8 @@ export async function runCommandResult(
   if (opts.timeoutMs !== undefined) {
     coreOpts.timeoutMs = opts.timeoutMs;
   }
+  if (opts.verbatimArgs !== undefined)
+    coreOpts.verbatimArgs = opts.verbatimArgs;
 
   const { exitCode, stdout, stderr } = await execNormalized(
     command,
@@ -220,6 +239,8 @@ export async function runCommand(
     callOpts.env = opts.env;
   }
   if (opts.stdio !== undefined) callOpts.stdio = opts.stdio;
+  if (opts.verbatimArgs !== undefined)
+    callOpts.verbatimArgs = opts.verbatimArgs;
   const ok = await execNormalized(command, shell, callOpts);
   if (opts.stdio === 'pipe') {
     // Re-emit the buffered output after the child exits: stdout to stdout,
