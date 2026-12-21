@@ -13,10 +13,14 @@ export const osDefaultShell = (): string =>
   process.platform === 'win32' ? 'powershell.exe' : '/bin/bash';
 
 /** Shell families whose quoting rules differ. */
-type ShellKind = 'posix' | 'cmd' | 'powershell' | 'pwsh';
+export type ShellKind = 'posix' | 'cmd' | 'powershell' | 'pwsh';
 
-// Which quoting rules a shell needs, from its executable name.
-const shellKind = (shell: string | URL): ShellKind => {
+/**
+ * Which quoting rules a shell needs, from its executable name.
+ *
+ * @param shell - The shell (a path or name, or a file URL).
+ */
+export const shellKind = (shell: string | URL): ShellKind => {
   const file = shell instanceof URL ? shell.pathname : shell;
   const name = path.win32
     .basename(file)
@@ -95,8 +99,12 @@ const EMPTY_ARGUMENT: Record<ShellKind, string> = {
 // ends at any of them unless it is doubled (review 5916926264 #1).
 const POWERSHELL_SINGLE_QUOTES = /['\u2018-\u201B]/g;
 
-// A PowerShell single-quoted string holding `text` literally.
-const powerShellLiteral = (text: string): string =>
+/**
+ * A PowerShell single-quoted string holding `text` literally.
+ *
+ * @param text - The text.
+ */
+export const powerShellLiteral = (text: string): string =>
   `'${text.replace(POWERSHELL_SINGLE_QUOTES, '$&$&')}'`;
 
 // One PowerShell argument; `text` is what goes inside the quotes. The value
@@ -158,10 +166,14 @@ const assertNoCmdVariableEdit = (line: string): string => {
   return line;
 };
 
-// A cmd.exe command name: bare when plain, else in real quotes (a caret-
-// quoted name with a space doesn't run). Inside real quotes a caret is
-// literal, so a `"`, `%` or line break can't be escaped there.
-const quoteCmdCommand = (file: string): string => {
+/**
+ * A cmd.exe command name: bare when plain, else in real quotes (a caret-
+ * quoted name with a space doesn't run). Inside real quotes a caret is
+ * literal, so a `"`, `%` or line break can't be escaped there: it throws.
+ *
+ * @param file - The command name.
+ */
+export const quoteCmdCommand = (file: string): string => {
   if (/^[\w\-.:\\/]+$/.test(file)) return file;
   if (/["%\r\n]/.test(file))
     throw cmdError('the command path contains ", % or a line break');

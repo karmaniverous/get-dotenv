@@ -1,0 +1,162 @@
+/**
+ * Placeholder insertion in a PowerShell command string (`powershell.exe`,
+ * `pwsh`): a placeholder outside quotes makes its whole word one
+ * single-quoted string (`& ` in command position); inside quotes the value
+ * is escaped for the quotes. Pure, no I/O.
+ */
+import { powerShellLiteral, quoteForShell } from '../shell';
+import {
+  escapedPlaceholderAt,
+  type Match,
+  placeholderAt,
+  type PlaceholderValues,
+} from './placeholders';
+
+const SINGLE = /['\u2018-\u201B]/;
+const DOUBLE = /["\u201C-\u201E]/;
+// Text in a bare word that a single-quoted rewrite would change the meaning of.
+const UNSAFE = /[`$@,<>'"\u2018-\u201E]/;
+
+/** A bare word being collected. */
+interface Word {
+  /** The word as written, with in-quote placeholders already rendered. */
+  raw: string;
+  /** The word's text, with outside-quote placeholders' values. */
+  text: string;
+  /** The first placeholder it holds outside quotes. */
+  placeholder: Match | undefined;
+  /** It holds text a single-quoted rewrite can't keep. */
+  unsafe: boolean;
+  /** It starts in command position. */
+  command: boolean;
+}
+
+/**
+ * Render a PowerShell command string.
+ *
+ * @param command - The command as written.
+ * @param values - The placeholder values.
+ * @param shell - The shell: `powershell.exe` or `pwsh` (path or name).
+ * @param windowsPowerShell - The shell is Windows PowerShell 5.1.
+ */
+export const renderPowerShell = (
+  command: string,
+  values: PlaceholderValues,
+  shell: string,
+  windowsPowerShell: boolean,
+): string => {
+  let out = '';
+  let state: 'bare' | 'single' | 'double' = 'bare';
+  let commandPosition = true;
+  let word: Word | undefined;
+
+  const flush = () => {
+    if (word === undefined) return;
+    const { placeholder, unsafe, text, raw } = word;
+    if (placeholder === undefined) out += raw;
+    else if (unsafe)
+      throw values.error(
+        placeholder,
+        'on PowerShell, quote the word that holds it (the word has a quote, backtick, $, @, comma, < or >)',
+      );
+    else
+      out += word.command
+        ? `& ${powerShellLiteral(text)}`
+        : quoteForShell(text, shell);
+    word = undefined;
+  };
+  const current = (): Word => {
+    word ??= {
+      raw: '',
+      text: '',
+      placeholder: undefined,
+      unsafe: false,
+      command: commandPosition,
+    };
+    commandPosition = false;
+    return word;
+  };
+
+  for (let i = 0; i < command.length;) {
+    const c = command.charAt(i);
+    const next = command.charAt(i + 1);
+    const escaped = escapedPlaceholderAt(command, i);
+    const match = escaped ?? placeholderAt(command, i);
+    if (match !== undefined) {
+      const w = current();
+      i += match.text.length + (escaped ? 1 : 0);
+      if (escaped) {
+        w.raw += match.text;
+        w.text += match.text;
+      } else if (state === 'bare') {
+        w.placeholder ??= match;
+        w.raw += match.text;
+        w.text += values.text(match);
+      } else {
+        const value = values.text(match);
+        if (value === '--%')
+          throw values.error(
+            match,
+            'PowerShell reads --% as its stop-parsing marker, even quoted',
+          );
+        if (state === 'single')
+          w.raw += value.replace(/['\u2018-\u201B]/g, '$&$&');
+        else if (windowsPowerShell && DOUBLE.test(value))
+          throw values.error(
+            match,
+            'Windows PowerShell cannot pass a double quote inside "…"',
+          );
+        else w.raw += value.replace(/[`$"\u201C-\u201E]/g, '`$&');
+      }
+      continue;
+    }
+
+    if (state !== 'bare') {
+      const w = current();
+      const closing = state === 'single' ? SINGLE : DOUBLE;
+      if (state === 'double' && c === '`') {
+        w.raw += c + next;
+        i += 2;
+      } else if (closing.test(c) && closing.test(next)) {
+        w.raw += c + next;
+        i += 2;
+      } else {
+        if (closing.test(c)) state = 'bare';
+        w.raw += c;
+        i += 1;
+      }
+      continue;
+    }
+
+    if (/\s/.test(c)) {
+      flush();
+      out += c;
+      i += 1;
+      continue;
+    }
+    if (/[;|&(){}]/.test(c)) {
+      flush();
+      const pair = (c === '&' || c === '|') && next === c;
+      out += pair ? c + next : c;
+      i += pair ? 2 : 1;
+      commandPosition = pair || /[;|({]/.test(c);
+      continue;
+    }
+
+    const w = current();
+    if (UNSAFE.test(c)) w.unsafe = true;
+    if (c === '`') {
+      w.raw += c + next;
+      w.text += next;
+      i += 2;
+      continue;
+    }
+    if (SINGLE.test(c)) state = 'single';
+    else if (DOUBLE.test(c)) state = 'double';
+    w.raw += c;
+    w.text += c;
+    i += 1;
+  }
+  flush();
+  return out;
+};
