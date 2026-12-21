@@ -52,8 +52,8 @@ const refused = (shell: string, context: Context, v: string): boolean => {
     return /[\r\n]/.test(v);
   }
   const inQuotes = context !== 'bare' && context !== 'spliced';
-  if ((kind === 'pwsh' || kind === 'powershell') && inQuotes && v === '--%')
-    return true;
+  // Windows PowerShell rebuilds the word, so --% goes in as @('--%').
+  if (kind === 'pwsh' && inQuotes && v === '--%') return true;
   return false;
 };
 
