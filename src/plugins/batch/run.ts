@@ -1,3 +1,8 @@
+/**
+ * The one runner for every `batch` form: reads the merged options, looks the
+ * command up (script or typed), and runs it in each matched directory with
+ * per-directory rendering. Spawns child processes; sets the exit code.
+ */
 import type { CommandUnknownOpts } from '@commander-js/extra-typings';
 
 import {

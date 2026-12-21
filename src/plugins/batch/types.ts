@@ -1,3 +1,8 @@
+/**
+ * Types and the Zod config schema for the batch plugin: factory options,
+ * glob and execution options, the parent's flags, and the default
+ * concurrency. No IO.
+ */
 import os from 'os';
 import { z } from 'zod';
 
