@@ -1,8 +1,9 @@
 /**
- * Default action of the `aws` mount: establishes the AWS session and, given
- * arguments, renders their placeholders against the pre-session env and
- * forwards them to the AWS CLI. Spawns a child process and may read the
- * nearest `package.json`.
+ * Default action of the `aws` mount: establishes the AWS session (writing its
+ * credentials and region into `process.env`) and, given arguments, renders
+ * their placeholders against the pre-session env and forwards them to the AWS
+ * CLI. Spawns a child process, may read the nearest `package.json`, and
+ * exits the process outside tests.
  */
 import {
   buildSpawnEnv,
