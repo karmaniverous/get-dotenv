@@ -10,6 +10,8 @@ import { describe, expect, it } from 'vitest';
 import { runCase } from '@/test/baseline/harness';
 import type { CliCase } from '@/test/baseline/types';
 
+import { osDefaultShell } from '../cliHost/shell';
+
 const isWin = process.platform === 'win32';
 
 // A value no shell may read: quotes, expansions, spaces, a trailing `\`.
@@ -67,10 +69,27 @@ type Run = Awaited<ReturnType<typeof run>>;
 
 // On Windows the default shell is pwsh.exe where it is installed (as on CI)
 // and powershell.exe otherwise (D72): PowerShell cases run under each.
-const defaultShells: { name: string; extra: Partial<CliCase> }[] = [
-  { name: 'default shell', extra: {} },
+// `shell` is the default each row must resolve (checked in the --debug case),
+// so the rows can't silently run the same shell.
+const defaultShells: {
+  name: string;
+  extra: Partial<CliCase>;
+  shell: string;
+}[] = [
+  {
+    name: 'default shell',
+    extra: {},
+    // windows-latest has pwsh on PATH.
+    shell: isWin && process.env.CI ? 'pwsh.exe' : osDefaultShell(),
+  },
   ...(isWin
-    ? [{ name: 'powershell.exe default', extra: { windowsPowerShell: true } }]
+    ? [
+        {
+          name: 'powershell.exe default',
+          extra: { windowsPowerShell: true },
+          shell: 'powershell.exe',
+        },
+      ]
     : []),
 ];
 const argvs = (r: Run) => (r.children ?? []).map((c) => c.argv);
@@ -231,7 +250,7 @@ describe('8.3.0 placeholders (#105)', () => {
   );
 
   it.runIf(isWin).each(defaultShells)(
-    'the Windows render errors fire ($name)',
+    'the PowerShell render error fires ($name)',
     async ({ extra }) => {
       // Positionals: the -c value would be dotenv-expanded, dropping `$x`.
       const ps = await run(['cmd', 'node', 'probe.mjs', '$x{{env.APP}}'], {
@@ -240,14 +259,17 @@ describe('8.3.0 placeholders (#105)', () => {
       });
       expect(ps.exitCode).toBe(1);
       expect(ps.children).toEqual([]);
-      const cmdExe = await run(
-        ['--shell', 'cmd.exe', '-c', 'node probe.mjs "{{env.HOSTILE}}"'],
-        { mode: 'child' },
-      );
-      expect(cmdExe.exitCode).toBe(1);
-      expect(cmdExe.children).toEqual([]);
     },
   );
+
+  it.runIf(isWin)('the cmd.exe render error fires', async () => {
+    const cmdExe = await run(
+      ['--shell', 'cmd.exe', '-c', 'node probe.mjs "{{env.HOSTILE}}"'],
+      { mode: 'child' },
+    );
+    expect(cmdExe.exitCode).toBe(1);
+    expect(cmdExe.children).toEqual([]);
+  });
 
   it.runIf(!isWin)(
     'joined positionals are one string: a value stays one argument',
@@ -301,7 +323,7 @@ describe('8.3.0 batch per directory (#105)', () => {
 describe('8.3.0 logs (#105)', () => {
   it.each(defaultShells)(
     '--debug shows the command before rendering; GETDOTENV_DEBUG shows it rendered ($name)',
-    async ({ extra }) => {
+    async ({ extra, shell }) => {
       const r = await run(
         ['--debug', 'cmd', 'node', 'probe.mjs', '{{env.APP}}'],
         {
@@ -314,6 +336,7 @@ describe('8.3.0 logs (#105)', () => {
       expect(out).toContain("'node probe.mjs {{env.APP}}'");
       // PowerShell quotes the rendered word: 'base'.
       expect(out).toMatch(/command: .node probe\.mjs '?base'?./);
+      expect((r.bag as { shell?: unknown } | undefined)?.shell).toBe(shell);
     },
   );
 });

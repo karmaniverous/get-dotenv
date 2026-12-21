@@ -12,10 +12,38 @@ This page documents the root shell behavior controlled by the host’s global `-
 
 - `--shell` (or `shell: true`): use a normalized default shell. `shell: true` means this shell wherever it is set: the root, a script entry, plugin config, or a direct `runCommand(..., true)`.
   - POSIX: `/bin/bash`
-  - Windows: `pwsh.exe` (PowerShell 7) when it is on `PATH`, otherwise `powershell.exe` (Windows PowerShell 5.1). As the default, pwsh must be 7.3 or later. To keep 5.1 on a machine that has pwsh, set `shell: 'powershell.exe'`.
+  - Windows: `pwsh.exe` (PowerShell 7) when it is on `PATH`, otherwise `powershell.exe` (Windows PowerShell 5.1). As the default, pwsh must be 7.3 or later. To choose one yourself, see [Choosing a PowerShell on Windows](#choosing-a-powershell-on-windows).
 - `--shell <string>`: use the provided shell (e.g., `/bin/zsh`)
 - `--shell-off` (or `shell: false`): execute without a shell (plain execa)
 - Scripts table overrides: when a script entry uses the object form `{ cmd, shell }`, the effective shell is `scripts[name].shell` (and when omitted, the script currently runs with shell OFF rather than inheriting the root shell).
+
+## Choosing a PowerShell on Windows
+
+The Windows default picks pwsh when it can find it. To choose the shell yourself, set the root `shell` option to `"pwsh"` (PowerShell 7) or `"powershell.exe"` (Windows PowerShell 5.1). A script that needs one shell sets it in its own entry instead.
+
+A shell string applies on every platform, so `"powershell.exe"` in a committed config breaks the same commands on Linux and macOS. Choose one of these:
+
+- **One machine:** put the choice in the gitignored local config, `getdotenv.config.local.json`:
+
+  ```json
+  { "rootOptionDefaults": { "shell": "powershell.exe" } }
+  ```
+
+- **The whole project, on Windows only:** use a JS or TS config and choose by platform. `true` keeps the default shell elsewhere:
+
+  ```ts
+  // getdotenv.config.ts
+  export default {
+    rootOptionDefaults: {
+      shell: process.platform === 'win32' ? 'powershell.exe' : true,
+    },
+  };
+  ```
+
+- **One script:** give the entry its own shell, `{ "cmd": "...", "shell": "pwsh" }`, where the command only runs on Windows.
+- **One run:** `getdotenv --shell powershell.exe cmd ...`.
+
+Placeholders are quoted for the shell that runs the command, so the same script renders correctly under either PowerShell (see [Scripts, params and placeholders](./scripts.md)).
 
 ## Plain vs shell mode
 

@@ -1,11 +1,14 @@
 /**
- * #111: the Windows `PATH` search behind the default shell.
+ * #111: the Windows `PATH` search behind the default shell, and the test
+ * support that keeps Windows PowerShell 5.1 as the default.
  */
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import { afterAll, describe, expect, it } from 'vitest';
+
+import { windowsPowerShellEnv } from '@/test/support/windowsPowerShell';
 
 import { isOnWindowsPath, windowsPathEntries } from './findOnPath';
 
@@ -59,5 +62,46 @@ describe('isOnWindowsPath (#111)', () => {
     expect(isOnWindowsPath('pwsh.exe', { PATH: path.join(root, 'none') })).toBe(
       false,
     );
+  });
+});
+
+describe('windowsPowerShellEnv (test support, #111)', () => {
+  const root = mkdtempSync(path.join(tmpdir(), 'gdv-111-ps-'));
+  const withPwsh = path.join(root, 'with');
+  const other = path.join(root, 'other');
+  mkdirSync(withPwsh);
+  mkdirSync(other);
+  writeFileSync(path.join(withPwsh, 'pwsh.exe'), '');
+  afterAll(() => {
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  const withPlatform = (platform: NodeJS.Platform, run: () => void): void => {
+    const original = process.platform;
+    Object.defineProperty(process, 'platform', { value: platform });
+    try {
+      run();
+    } finally {
+      Object.defineProperty(process, 'platform', { value: original });
+    }
+  };
+
+  it('on Windows drops the PATH entries holding pwsh.exe, whatever the key case', () => {
+    withPlatform('win32', () => {
+      const env = { Path: `${withPwsh};${other}`, X: '1' };
+      expect(windowsPowerShellEnv(env)).toEqual({ Path: other, X: '1' });
+      // A copy: the input is unchanged.
+      expect(env.Path).toBe(`${withPwsh};${other}`);
+      expect(windowsPowerShellEnv({ X: '1' })).toEqual({ X: '1' });
+    });
+  });
+
+  it('elsewhere returns a plain copy', () => {
+    withPlatform('linux', () => {
+      const env = { PATH: `${withPwsh};${other}` };
+      const next = windowsPowerShellEnv(env);
+      expect(next).toEqual(env);
+      expect(next).not.toBe(env);
+    });
   });
 });
