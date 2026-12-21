@@ -35,6 +35,8 @@ import { formatWithOptions } from 'node:util';
 
 import { execa } from 'execa';
 
+import { isOnWindowsPath, windowsPathEntries } from '@/src/cliHost/findOnPath';
+
 import { takeAwsCalls } from './awsStub';
 import { resetBag, takeBag } from './bagRecorder';
 import { hosts } from './hosts';
@@ -173,11 +175,30 @@ const makeCaseDir = (c: BaselineCase): string => {
 const keptAmbient =
   /^(PATH|PATHEXT|SYSTEMROOT|WINDIR|COMSPEC|TEMP|TMP|TMPDIR|USERPROFILE|APPDATA|LOCALAPPDATA|HOMEDRIVE|HOMEPATH|SYSTEMDRIVE|PROGRAMDATA|PROGRAMFILES(\(X86\))?|PROGRAMW6432|COMMONPROGRAMFILES(\(X86\))?|COMMONPROGRAMW6432|LANG|LC_[A-Z]+|TERM|SHELL|USER|LOGNAME|NODE_[A-Z0-9_]+|VITEST[A-Z_]*|TEST|MODE|DEV|PROD|SSR|BASE_URL)$/i;
 
+/**
+ * The win32 records were taken under Windows PowerShell 5.1, the default
+ * shell before D72, which made `pwsh.exe` the default where it is on `PATH`.
+ * A case's `PATH` drops each directory holding `pwsh.exe`, so the default
+ * stays `powershell.exe` and every record stays comparable. pwsh as the
+ * default is covered by the e2e tests, which keep the full `PATH`.
+ *
+ * @param env - The kept ambient env (mutated).
+ */
+const keepWindowsPowerShellDefault = (env: NodeJS.ProcessEnv): void => {
+  if (process.platform !== 'win32') return;
+  const key = Object.keys(env).find((k) => k.toUpperCase() === 'PATH');
+  if (key === undefined) return;
+  env[key] = windowsPathEntries(env)
+    .filter((dir) => !isOnWindowsPath('pwsh.exe', { PATH: dir }))
+    .join(';');
+};
+
 /** The controlled ambient env of a case. */
 const caseEnv = (c: BaselineCase, dir: string): NodeJS.ProcessEnv => {
   const env: NodeJS.ProcessEnv = {};
   for (const [k, v] of Object.entries(process.env))
     if (keptAmbient.test(k)) env[k] = v;
+  keepWindowsPowerShellDefault(env);
   env.BASELINE_PROBE_DIR = dir;
   env.BASELINE_AMBIENT = 'ambient-value';
   env.AWS_CONFIG_FILE = path.join(dir, '.aws-none', 'config');
