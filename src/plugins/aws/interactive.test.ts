@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { canLoginInteractively, isCiEnv } from './interactive';
+import { isCiEnv, loginBlocker } from './interactive';
 
 describe('interactive login check (#102)', () => {
   it.each([
@@ -17,13 +17,14 @@ describe('interactive login check (#102)', () => {
   });
 
   it.each([
-    [true, {}, true],
-    [true, { CI: 'true' }, false],
-    [false, {}, false],
-    [undefined, {}, false],
-  ])('isTTY=%j env=%j can log in: %j', (isTTY, env, expected) => {
-    expect(
-      canLoginInteractively(isTTY === undefined ? {} : { isTTY }, env),
-    ).toBe(expected);
+    [true, {}, undefined],
+    [true, { CI: 'true' }, 'CI is set'],
+    [false, { CI: 'true' }, 'CI is set'],
+    [false, {}, 'stdin is not a TTY'],
+    [undefined, {}, 'stdin is not a TTY'],
+  ])('isTTY=%j env=%j blocks the login: %j', (isTTY, env, expected) => {
+    expect(loginBlocker(isTTY === undefined ? {} : { isTTY }, env)).toBe(
+      expected,
+    );
   });
 });

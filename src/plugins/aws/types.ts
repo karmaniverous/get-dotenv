@@ -33,7 +33,7 @@ export const awsPluginConfigSchema = z.object({
     .union([z.literal('cli-export'), z.literal('none')])
     .default('cli-export')
     .optional(),
-  /** When true, attempt `aws sso login` on-demand when credential export fails for an SSO profile. */
+  /** When true, attempt `aws sso login` on-demand when credential export fails for an SSO profile; skipped when stdin is not a TTY or `CI` is set. */
   loginOnDemand: z.boolean().default(false).optional(),
 });
 

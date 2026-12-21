@@ -1,6 +1,6 @@
 import { runCommand, runCommandResult, stripOne } from '@/src/cliHost';
 
-import { canLoginInteractively } from './interactive';
+import { loginBlocker } from './interactive';
 import type { AwsContext, AwsCredentials } from './types';
 import type { ResolveAwsContextOptions } from './types';
 
@@ -235,10 +235,11 @@ const profileCredentials = async (
     !credentials &&
     (await isSsoProfile(profile, deadlineMs)) &&
     cfg.loginOnDemand;
-  if (login && !canLoginInteractively()) {
-    // A login would wait on a terminal nobody can answer (#102).
+  const blocker = login ? loginBlocker() : undefined;
+  if (blocker !== undefined) {
+    // Nobody can answer the login here (#102).
     process.stderr.write(
-      `[aws] skipping sso login for profile '${profile}': no TTY, or CI is set; run 'aws sso login --profile ${profile}' first\n`,
+      `[aws] skipping sso login for profile '${profile}' (${blocker}); run 'aws sso login --profile ${profile}' first\n`,
     );
   } else if (login) {
     // Interactive login (no timeout by default), then retry export once.

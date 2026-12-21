@@ -72,8 +72,9 @@ export interface EnsureAwsSessionOptions {
    * Resolve the session again even when the invocation already has one,
    * then apply it and keep it as the invocation's session. Use it before
    * restarting a long-running child: exported role credentials expire.
-   * `overrides` apply to the new resolution; `aws` flags of the invocation
-   * do not.
+   * The session is resolved from the same inputs as before (config, the
+   * invocation's `aws` flags, earlier overrides), with `overrides` over
+   * them, starting from the environment as it was before the session.
    */
   refresh?: boolean;
   /**
@@ -97,7 +98,7 @@ export interface EnsureAwsSessionOptions {
  *   `use(awsPlugin(), { ns })` still works. Without one, returns
  *   `undefined`.
  * - Resolves with the plugin's `plugins.aws` config, `overrides` over it
- *   (for example `{ loginOnDemand: false }` in a non-interactive run).
+ *   (for example `{ strategy: 'none' }` to resolve only the region).
  * - Establishes the session once per invocation: when the `aws` plugin's
  *   own hooks (or an earlier call) already established it, that session is
  *   returned and `overrides` are not applied, unless `options.refresh`.
@@ -154,7 +155,7 @@ export async function ensureAwsSession(
   const context = await establishAwsSession(
     host.getCtx(),
     { ...plugin.readConfig(host), ...overrides },
-    options.refresh,
+    options.refresh ? { ...overrides } : undefined,
   );
   // prefer 'profile': the same session, described by its profile only.
   const shape =

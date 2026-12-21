@@ -19,17 +19,24 @@ export const isCiEnv = (env: ProcessEnv): boolean => {
 };
 
 /**
- * Whether an interactive login can run: stdin is a TTY and the run is not
- * CI. Otherwise `aws sso login` (inherited stdio, no timeout) could wait
- * forever, so login-on-demand is skipped.
+ * Why an interactive `aws sso login` can't run here, or `undefined` when it
+ * can: it needs stdin to be a TTY and a run that is not CI. The login opens
+ * a browser or prints a device code and polls until the code expires, so
+ * without a person at a terminal it stalls the command for minutes; the
+ * owner chose to skip it then, even where a person is present but stdin is
+ * not a TTY (#102).
  *
  * @param stdin - The process's stdin (its `isTTY`).
  * @param env - The process environment.
- * @returns Whether it can.
+ * @returns The reason, or `undefined`.
  *
  * @internal
  */
-export const canLoginInteractively = (
+export const loginBlocker = (
   stdin: { isTTY?: boolean } = process.stdin,
   env: ProcessEnv = process.env,
-): boolean => stdin.isTTY === true && !isCiEnv(env);
+): string | undefined => {
+  if (isCiEnv(env)) return 'CI is set';
+  if (stdin.isTTY !== true) return 'stdin is not a TTY';
+  return undefined;
+};
