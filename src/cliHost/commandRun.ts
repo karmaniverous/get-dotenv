@@ -41,12 +41,14 @@ export const followRootShell = (
 
 /**
  * Look up the command an input names, with its effective shell: an object
- * script's own `shell` (no shell when it has none; `true` follows the
- * preference when that names a shell, D73), else the preference.
+ * script's own `shell` (no shell when it has none; `true` follows the root
+ * shell when that is named, D73), else the preference.
  *
  * @param scripts - The scripts table.
  * @param input - The command as typed: a string or argv.
  * @param shell - The shell preference.
+ * @param root - The root shell a script's `shell: true` follows (default:
+ *   the preference, which is the root shell outside `batch`).
  * @throws `ScriptUsageError` when a script gets the wrong number of
  *   arguments.
  */
@@ -54,6 +56,7 @@ export const resolveRun = (
   scripts: ScriptsTable | undefined,
   input: string | readonly string[],
   shell: string | boolean | undefined,
+  root: string | boolean | undefined = shell,
 ): CommandRun => {
   const found = resolveScript(scripts, input);
   if ('command' in found)
@@ -69,7 +72,7 @@ export const resolveRun = (
     : {
         command: script.cmd,
         params,
-        shell: followRootShell(script.shell ?? false, shell),
+        shell: followRootShell(script.shell ?? false, root),
         typed: false,
       };
 };

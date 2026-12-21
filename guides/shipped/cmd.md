@@ -114,7 +114,7 @@ getdotenv cmd echo '{{pkg.version}}'
 
 ## Scripts table and shell overrides
 
-Commands may resolve via `scripts[name]`; only the table's own keys are script names, so `getdotenv toString` runs `toString` as typed. When `scripts[name]` is the object form `{ cmd, shell }`, the effective shell is `scripts[name].shell` (and when omitted, the script currently runs with shell-off rather than inheriting the root shell):
+Commands may resolve via `scripts[name]`; only the table's own keys are script names, so `getdotenv toString` runs `toString` as typed. When `scripts[name]` is the object form `{ cmd, shell }`, the effective shell is `scripts[name].shell`, where `true` follows the root shell (`--shell`, else the OS default); when omitted, the script runs with shell-off rather than inheriting the root shell:
 
 ```json
 {

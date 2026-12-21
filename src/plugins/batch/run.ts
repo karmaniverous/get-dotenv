@@ -96,7 +96,7 @@ export const runBatch = async (
     logger.error('No command provided. Use --command or --list.');
     process.exit(1);
   }
-  const found = attempt(() => resolveRun(scripts, input, shell));
+  const found = attempt(() => resolveRun(scripts, input, shell, merged.shell));
   if (!found.ok) {
     logger.error(found.message);
     propagateExitCode(1);

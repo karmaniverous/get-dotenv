@@ -63,9 +63,10 @@ export interface BaseRootOptionDefaults {
 }
 
 /**
- * Built-in scripts. Each runs under every default shell (`shell: true` is
- * pwsh.exe or powershell.exe on Windows, /bin/bash elsewhere), so a command
- * uses no shell operators: PowerShell 5.1 has no `&&`.
+ * Built-in scripts. `shell: true` runs each under the root shell: the OS
+ * default (pwsh.exe or powershell.exe on Windows, /bin/bash elsewhere)
+ * unless one is named (D73). So a command uses no shell operators:
+ * PowerShell 5.1 and cmd.exe differ, and 5.1 has no `&&`.
  */
 const baseScripts: Record<string, BaseRootOptionDefaultsScript> = {
   // `-b` prints the `## <branch>` line, so one command does the job.

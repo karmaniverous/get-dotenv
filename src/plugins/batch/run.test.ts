@@ -63,6 +63,20 @@ describe('runBatch', () => {
     });
   });
 
+  it.each([
+    [false, '/bin/sh'],
+    ['/bin/zsh', '/bin/sh'],
+  ])(
+    "a script's shell: true follows the root shell, not the plugin shell %s (D73)",
+    async (pluginShell, want) => {
+      await run(['--shell', '/bin/sh', 'batch', 'w'], {
+        shell: pluginShell,
+        scripts: { w: { cmd: 'x', shell: true } },
+      });
+      expect(lastRequest()).toMatchObject({ command: 'x', shell: want });
+    },
+  );
+
   it('with the shell off, a node -e positional keeps its code as one token', async () => {
     await run(['batch', 'node', '-e', 'console.log(1)'], { shell: false });
     expect(lastRequest()).toMatchObject({

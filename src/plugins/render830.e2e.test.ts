@@ -7,92 +7,14 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { runCase } from '@/test/baseline/harness';
-import type { CliCase } from '@/test/baseline/types';
-
-import { osDefaultShell } from '../cliHost/shell';
-
-const isWin = process.platform === 'win32';
-
-// A value no shell may read: quotes, expansions, spaces, a trailing `\`.
-const HOSTILE = 'it\'s "q" $HOME $(echo x) `echo y` %PATH% a  b \\';
-
-const config = {
-  scripts: {
-    hello: 'node probe.mjs hello',
-    node: 'node probe.mjs should-not-run',
-    'deploy-preview': {
-      cmd: 'node probe.mjs push HEAD:refs/heads/preview/{{params.target}}',
-      params: ['target'],
-      shell: true,
-    },
-    'run-tool': {
-      cmd: '{{params.tool}} probe.mjs ran',
-      params: ['tool'],
-      shell: true,
-    },
-    'switch-release': 'node probe.mjs switch release/{{pkg.version}}',
-  },
-};
-
-const files = {
-  'package.json': JSON.stringify({
-    name: 'fixture',
-    private: true,
-    type: 'module',
-    version: '8.3.0',
-    n: 3,
-    b: true,
-    scripts: { 'build:watch': 'w' },
-  }),
-  'getdotenv.config.json': JSON.stringify(config),
-  '.env': 'APP=base\nX=a; echo b\n',
-  'pkgA/package.json': JSON.stringify({ version: '1.0.0' }),
-};
-
-let seq = 0;
-const run = (args: string[], extra: Partial<CliCase> = {}) =>
-  runCase({
-    kind: 'cli',
-    group: 'getdotenv',
-    host: 'getdotenv',
-    id: `#105 e2e ${String(seq++)}`,
-    source: '#105',
-    args,
-    files,
-    ...extra,
-    // Ambient, so dotenv expansion doesn't touch it.
-    env: { HOSTILE, ...extra.env },
-  });
-
-type Run = Awaited<ReturnType<typeof run>>;
-
-// On Windows the default shell is pwsh.exe where it is installed (as on CI)
-// and powershell.exe otherwise (D72): PowerShell cases run under each.
-// `shell` is the default each row must resolve (checked in the --debug case),
-// so on CI the rows can't silently run the same shell.
-const defaultShells: {
-  name: string;
-  extra: Partial<CliCase>;
-  shell: string;
-}[] = [
-  {
-    name: 'default shell',
-    extra: {},
-    // windows-latest has pwsh on PATH.
-    shell: isWin && process.env.CI ? 'pwsh.exe' : osDefaultShell(),
-  },
-  ...(isWin
-    ? [
-        {
-          name: 'powershell.exe default',
-          extra: { windowsPowerShell: true },
-          shell: 'powershell.exe',
-        },
-      ]
-    : []),
-];
-const argvs = (r: Run) => (r.children ?? []).map((c) => c.argv);
+import {
+  argvs,
+  defaultShells,
+  files,
+  HOSTILE,
+  isWin,
+  run,
+} from '@/test/support/render830Fixture';
 
 describe('8.3.0 scripts with arguments (#105)', () => {
   it('a script name resolves exactly as in 8.2.1 through cmd and batch', async () => {
@@ -331,44 +253,6 @@ describe('8.3.0 batch per directory (#105)', () => {
     expect(r.exitCode).toBe(1);
     expect(r.children).toEqual([]);
     expect(r.stderr).toContain('cannot render {{pkg.name}}');
-  });
-});
-
-describe('shell: true follows the root shell (D73)', () => {
-  // `$0` is the shell's own name: /bin/sh when the root shell reaches the
-  // entry, /bin/bash (the default) when it doesn't.
-  const withShellTrue = (extra: object) => ({
-    ...files,
-    'getdotenv.config.json': JSON.stringify({ ...config, ...extra }),
-  });
-
-  it.runIf(!isWin)(
-    "a script's shell: true, through cmd and batch",
-    async () => {
-      const f = withShellTrue({
-        scripts: {
-          ...config.scripts,
-          which: { cmd: 'node probe.mjs $0', shell: true },
-        },
-      });
-      for (const args of [
-        ['--shell', '/bin/sh', 'cmd', 'which'],
-        ['--shell', '/bin/sh', 'batch', '-g', 'pkgA', 'which'],
-      ])
-        expect(argvs(await run(args, { files: f }))).toEqual([['/bin/sh']]);
-      expect(argvs(await run(['cmd', 'which'], { files: f }))).toEqual([
-        ['/bin/bash'],
-      ]);
-    },
-  );
-
-  it.runIf(!isWin)("batch's plugin shell: true", async () => {
-    const f = withShellTrue({ plugins: { batch: { shell: true } } });
-    const r = await run(
-      ['--shell', '/bin/sh', 'batch', '-g', 'pkgA', '-c', 'node probe.mjs $0'],
-      { files: f },
-    );
-    expect(argvs(r)).toEqual([['/bin/sh']]);
   });
 });
 

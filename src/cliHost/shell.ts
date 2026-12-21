@@ -8,7 +8,9 @@ import { isOnWindowsPath } from './findOnPath';
 /**
  * The OS default shell: on Windows, `pwsh.exe` (PowerShell 7) when it is on
  * the `PATH`, otherwise `powershell.exe` (Windows PowerShell 5.1);
- * `/bin/bash` elsewhere. `shell: true` means this shell wherever it is set.
+ * `/bin/bash` elsewhere. `shell: true` means this shell at the root and in a
+ * direct `runCommand`; in a script entry or plugin config it follows the
+ * root shell (D73).
  * The `PATH` is read on each call, with no version check: as the default,
  * pwsh must be 7.3 or later.
  *
