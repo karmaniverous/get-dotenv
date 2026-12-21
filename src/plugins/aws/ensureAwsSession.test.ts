@@ -202,6 +202,73 @@ describe('ensureAwsSession (#102)', () => {
     expect(exportCalls()).toEqual([]);
   });
 
+  it('a preSubcommand hook gets undefined while a child renders help (#84)', async () => {
+    let hookSaw: unknown = 'not called';
+    const parent = () =>
+      definePlugin({
+        ns: 'dev',
+        setup(cli) {
+          cli.hook('preSubcommand', async () => {
+            hookSaw = await ensureAwsSession(cli);
+          });
+          cli.ns('child').action(() => undefined);
+          return undefined;
+        },
+      });
+    await run(
+      ['dev', 'child', '-h'],
+      { '.env': 'AWS_LOCAL_PROFILE=dev\n' },
+      (p) => p.use(awsPlugin()).use(parent()),
+    );
+    expect(hookSaw).toBeUndefined();
+    expect(probes).toEqual([]);
+
+    // Without -h the same hook gets the session.
+    await run(['dev', 'child'], { '.env': 'AWS_LOCAL_PROFILE=dev\n' }, (p) =>
+      p.use(awsPlugin()).use(parent()),
+    );
+    expect(hookSaw).toMatchObject({ context: { profile: 'dev' } });
+  });
+
+  it('takes thisCommand, works with aws nested under another plugin, and resolves once across calls', async () => {
+    let calls: unknown[] = [];
+    const wrapper = () => definePlugin({ ns: 'tools', setup: () => undefined });
+    const twice = () =>
+      definePlugin({
+        ns: 'sib',
+        setup(cli) {
+          cli.action(async (_opts, thisCommand) => {
+            calls = [
+              await ensureAwsSession(thisCommand),
+              await ensureAwsSession(thisCommand, { profile: 'ignored' }),
+            ];
+          });
+          return undefined;
+        },
+      });
+    await run(['sib'], { '.env': 'AWS_LOCAL_PROFILE=dev\n' }, (p) =>
+      p.use(wrapper().use(awsPlugin())).use(twice()),
+    );
+    expect(calls).toHaveLength(2);
+    expect(calls[0]).toMatchObject({ context: { profile: 'dev' } });
+    expect(calls[1]).toEqual(calls[0]);
+    expect(exportCalls()).toHaveLength(1);
+    expect(probes.flat()).not.toContain('ignored');
+  });
+
+  it('is exported from the plugins barrel and the aws subpath', async () => {
+    const barrel = await import('../index');
+    const aws = await import('.');
+    expect(barrel.ensureAwsSession).toBe(ensureAwsSession);
+    expect(barrel.awsSessionEnv).toBe(aws.awsSessionEnv);
+    expect(Object.keys(aws).sort()).toEqual([
+      'awsPlugin',
+      'awsSessionEnv',
+      'ensureAwsSession',
+      'getAwsRegion',
+    ]);
+  });
+
   it('does not run for a help invocation', async () => {
     await run(['sib', '-h'], { '.env': 'AWS_LOCAL_PROFILE=dev\n' }, (p) =>
       p.use(awsPlugin()).use(sibling('sib')),

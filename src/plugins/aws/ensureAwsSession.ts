@@ -9,10 +9,14 @@ import type { ProcessEnv } from '@/src/core';
 
 import type { AwsPlugin } from '.';
 import { awsSessionEnv } from './common';
+import { parsedHelpTarget } from './preSubcommandHook';
 import { establishAwsSession } from './session';
 import type { AwsContext, AwsPluginConfig } from './types';
 
-/** The `aws` plugin instance mounted in each host, keyed by its root command. */
+/**
+ * The `aws` plugin instance mounted in each host, keyed by its root command.
+ * A host that mounts two `awsPlugin()` instances keeps the one set up last.
+ */
 const mounted = new WeakMap<CommandUnknownOpts, AwsPlugin>();
 
 /**
@@ -66,13 +70,19 @@ export interface EnsuredAwsSession {
  * - Never throws for missing credentials: `context.credentials` is then
  *   absent and the caller decides.
  *
- * Call it after the host has resolved its context (in an action or a later
- * hook), never while rendering help.
+ * - Returns `undefined`, resolving nothing, when the parse in progress
+ *   renders help (so a `preSubcommand` hook never starts an SSO login for
+ *   `<cli> dev <child> -h`).
  *
- * @param cli - Any command of the host (typically the caller's own mount).
+ * Call it after the host has resolved its context: from an action or an
+ * `afterResolve` hook.
+ *
+ * @param cli - Any command of the host (typically the caller's own mount or
+ *   `thisCommand` of its action).
  * @param overrides - Plugin config values that beat the `plugins.aws`
  *   config for this call.
- * @returns The session, or `undefined` when the host mounts no `aws` plugin.
+ * @returns The session, or `undefined` when the host mounts no `aws` plugin
+ *   or help is being rendered.
  *
  * @example
  * ```ts
@@ -88,13 +98,14 @@ export interface EnsuredAwsSession {
  * @public
  */
 export async function ensureAwsSession(
-  cli: GetDotenvCliPublic,
+  cli: CommandUnknownOpts,
   overrides?: Partial<AwsPluginConfig>,
 ): Promise<EnsuredAwsSession | undefined> {
-  const plugin = mounted.get(getRootCommand(cli));
-  if (!plugin) return undefined;
-  const context = await establishAwsSession(cli.getCtx(), {
-    ...plugin.readConfig(cli),
+  const root = getRootCommand(cli) as GetDotenvCliPublic;
+  const plugin = mounted.get(root);
+  if (!plugin || parsedHelpTarget(root)) return undefined;
+  const context = await establishAwsSession(root.getCtx(), {
+    ...plugin.readConfig(root),
     ...overrides,
   });
   return { context, env: awsSessionEnv(context, process.env) };
