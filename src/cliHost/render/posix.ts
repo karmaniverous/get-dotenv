@@ -6,9 +6,9 @@
  * doesn't track: backticks, `${…}` beyond a plain name, `$(…)` inside `"…"`,
  * arithmetic (`$((…))`, `$[…]`, `((…))`, `[[…]]`, an assignment's array
  * subscript), `$'…'`, heredocs, comments and a `\` before a carriage return.
- * A placeholder inside a `[…]` that follows a name in its word, after quote
- * removal and quoted or not, is refused too (bash reads a subscript as
- * arithmetic). A `\` line continuation is read as the shell reads it: it
+ * Commands that evaluate their own arguments (`eval`, `let`, `declare`,
+ * `read`, `unset`, `printf -v`, `test -v` with a `name[…]`) are the user's
+ * responsibility: the renderer models the parser only. A `\` line continuation is read as the shell reads it: it
  * joins the lines. An escaped placeholder's text must not hold quoting
  * characters. Pure, no I/O.
  */
@@ -38,6 +38,13 @@ const joinLines = (command: string) => {
   let text = '';
   let quote = '';
   for (let i = 0; i < command.length;) {
+    // A placeholder is one unit to the scan, whatever its key holds.
+    const match = placeholderAt(command, i);
+    if (match !== undefined) {
+      text += match.text;
+      i += match.text.length;
+      continue;
+    }
     const c = command.charAt(i);
     if (c === '\\' && quote !== "'") {
       const pair = command.slice(i, i + 2);
@@ -52,9 +59,6 @@ const joinLines = (command: string) => {
   }
   return text;
 };
-
-// A word that ends in a name: a `[` after it starts a subscript.
-const ENDS_IN_NAME = /[A-Za-z_]\w*$/;
 
 // `${name}`, `${1}` or `${@}`: a braced parameter with nothing else inside.
 const SIMPLE_BRACE = /^\$\{(?:[A-Za-z_]\w*|\d+|[@*#?$!-])\}/;
@@ -87,7 +91,6 @@ const unmodelled = (
   if (two === '((') return 'a ((…)) command';
   if (two === '[[') return 'a [[…]] command';
   // `name[…]=` and `([…]=` in an array literal: the subscript is arithmetic.
-  // A placeholder inside `name[…]` itself is refused where it sits.
   if (
     c === '[' &&
     /^\[[^\n]*\]\+?=/.test(command.slice(i)) &&
@@ -122,10 +125,6 @@ export const renderPosix = (
   let literalEnd = 0;
   // The first syntax met whose quoting isn't tracked.
   let after: string | undefined;
-  // How many `[` deep inside a `name[…]` subscript, quoted or not.
-  let subscript = 0;
-  // The current word as the shell will see it, after quote removal.
-  let word = '';
   const view = joinLines(command);
   // How many characters the continuations so far took out of `view`.
   let joinedOut = 0;
@@ -159,13 +158,7 @@ export const renderPosix = (
           match,
           `it comes after ${after}, where the renderer can't tell how the shell will read it`,
         );
-      if (subscript > 0)
-        throw values.error(
-          match,
-          'it is inside an array subscript, which bash reads as arithmetic',
-        );
       const text = values.text(match);
-      word += text;
       out +=
         state === 'bare'
           ? quoteForShell(text, shell)
@@ -178,18 +171,8 @@ export const renderPosix = (
     const c = command.charAt(i);
     dollar = state !== 'single' && (c === '$' || (dollar && /\w/.test(c)));
     if (state !== 'single') after ??= unmodelled(view, i - joinedOut, state);
-    // The character after quote removal: an escaped one counts as itself.
-    const ch = c === '\\' && state !== 'single' ? command.charAt(i + 1) : c;
-    if (ch === '[' && (subscript > 0 || ENDS_IN_NAME.test(word)))
-      subscript += 1;
-    else if (ch === ']' && subscript > 0) subscript -= 1;
-    else if (state === 'bare' && /[\s;&|()<>]/.test(c)) {
-      subscript = 0;
-      word = '';
-    }
     if (c === '\\' && state !== 'single') {
       out += command.slice(i, i + 2);
-      word += ch;
       i += 2;
       continue;
     }
@@ -200,7 +183,6 @@ export const renderPosix = (
       (state === 'double' && c === '"')
     )
       state = 'bare';
-    else word += c;
     out += c;
     i += 1;
   }
