@@ -1,0 +1,212 @@
+/**
+ * #102: `ensureAwsSession` gives a plugin mounted beside `aws` the
+ * invocation's AWS session. The AWS CLI is stubbed: nothing reaches AWS.
+ */
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type { GetDotenvCli } from '@/src/cliHost';
+import { definePlugin } from '@/src/cliHost/definePlugin';
+
+import { runFixtureCli } from '../../../test/support/fixtureCli';
+import { awsPlugin, ensureAwsSession } from '.';
+import type { AwsPluginConfig } from './types';
+
+type Env = Record<string, string | undefined>;
+
+/** Stubbed AWS CLI probes: argv → stdout (exit 0), else exit 1. */
+let probeAnswers: Record<string, string> = {};
+const probes: string[][] = [];
+
+vi.mock('../../cliHost/exec', async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
+    runCommandResult: (argv: string[]) => {
+      probes.push([...argv]);
+      const stdout = probeAnswers[argv.join(' ')];
+      return Promise.resolve(
+        stdout === undefined
+          ? { exitCode: 1, stdout: '', stderr: 'stub' }
+          : { exitCode: 0, stdout, stderr: '' },
+      );
+    },
+  };
+});
+
+/** What the `sibling` action saw. */
+let seen:
+  | {
+      session: Awaited<ReturnType<typeof ensureAwsSession>>;
+      env: Env;
+      aws: unknown;
+    }
+  | undefined;
+
+/** A plugin whose action calls ensureAwsSession (with `overrides`). */
+const sibling = (ns: string, overrides?: Partial<AwsPluginConfig>) =>
+  definePlugin({
+    ns,
+    setup(cli) {
+      cli.action(async () => {
+        const session = await ensureAwsSession(cli, overrides);
+        seen = {
+          session,
+          env: {
+            AWS_PROFILE: process.env.AWS_PROFILE,
+            AWS_REGION: process.env.AWS_REGION,
+            AWS_ACCESS_KEY_ID: process.env.AWS_ACCESS_KEY_ID,
+          },
+          aws: cli.getCtx().plugins?.aws,
+        };
+      });
+      return undefined;
+    },
+  });
+
+/** What the last `sibling` action saw (a call, so TS does not narrow it). */
+const saw = () => seen;
+
+const run = (
+  args: string[],
+  files: Record<string, string>,
+  compose: (p: GetDotenvCli) => GetDotenvCli,
+) => runFixtureCli(args, files, { compose });
+
+const exportCalls = () =>
+  probes.filter(
+    (p) => p.includes('export-credentials') && p.includes('process'),
+  );
+
+const CREDS = JSON.stringify({
+  AccessKeyId: 'exported-id',
+  SecretAccessKey: 'exported-secret',
+});
+
+describe('ensureAwsSession (#102)', () => {
+  beforeEach(() => {
+    probeAnswers = {};
+    probes.length = 0;
+    seen = undefined;
+  });
+
+  it('returns undefined when the host mounts no aws plugin', async () => {
+    // An earlier host in this process mounted aws; this one does not.
+    await run(['sib'], { '.env': 'AWS_LOCAL_PROFILE=p\n' }, (p) =>
+      p.use(awsPlugin()).use(sibling('sib')),
+    );
+    seen = undefined;
+    probes.length = 0;
+    const r = await run(['sib'], { '.env': 'AWS_LOCAL_PROFILE=p\n' }, (p) =>
+      p.use(sibling('sib')),
+    );
+    expect(r.error).toBeUndefined();
+    expect(saw()?.session).toBeUndefined();
+    expect(probes).toEqual([]);
+  });
+
+  it('from a sibling action: resolves the session and applies it to process.env and ctx', async () => {
+    probeAnswers[
+      'aws configure export-credentials --profile dev --format process'
+    ] = CREDS;
+    await run(
+      ['sib'],
+      { '.env': 'AWS_LOCAL_PROFILE=dev\nAWS_REGION=eu-west-1\n' },
+      (p) => p.use(awsPlugin()).use(sibling('sib')),
+    );
+    expect(saw()?.session).toEqual({
+      context: {
+        profile: 'dev',
+        region: 'eu-west-1',
+        credentials: {
+          accessKeyId: 'exported-id',
+          secretAccessKey: 'exported-secret',
+        },
+      },
+      env: {
+        AWS_PROFILE: undefined,
+        AWS_DEFAULT_PROFILE: undefined,
+        AWS_SDK_LOAD_CONFIG: undefined,
+        AWS_ACCESS_KEY_ID: 'exported-id',
+        AWS_SECRET_ACCESS_KEY: 'exported-secret',
+        AWS_SESSION_TOKEN: undefined,
+        AWS_REGION: 'eu-west-1',
+        AWS_DEFAULT_REGION: 'eu-west-1',
+      },
+    });
+    expect(saw()?.env).toEqual({
+      AWS_PROFILE: undefined,
+      AWS_REGION: 'eu-west-1',
+      AWS_ACCESS_KEY_ID: 'exported-id',
+    });
+    expect(saw()?.aws).toEqual({ profile: 'dev', region: 'eu-west-1' });
+  });
+
+  it('with aws on the invoked command path: one set of probes', async () => {
+    await run(['aws', 'sib'], { '.env': 'AWS_LOCAL_PROFILE=dev\n' }, (p) =>
+      p.use(awsPlugin().use(sibling('sib'))),
+    );
+    expect(saw()?.session?.context.profile).toBe('dev');
+    expect(exportCalls()).toHaveLength(1);
+  });
+
+  it('with aws on the path, the aws flags win and overrides do not re-resolve', async () => {
+    await run(
+      ['aws', '--profile', 'flag', 'sib'],
+      { '.env': 'AWS_LOCAL_PROFILE=dev\n' },
+      (p) => p.use(awsPlugin().use(sibling('sib', { profile: 'ovr' }))),
+    );
+    expect(saw()?.session?.context.profile).toBe('flag');
+    expect(probes.flat()).not.toContain('ovr');
+  });
+
+  it('works when aws is mounted under another name', async () => {
+    await run(['sib'], { '.env': 'AWS_LOCAL_PROFILE=dev\n' }, (p) =>
+      p.use(awsPlugin(), { ns: 'cloud' }).use(sibling('sib')),
+    );
+    expect(saw()?.session?.context.profile).toBe('dev');
+    expect(saw()?.env.AWS_PROFILE).toBe('dev');
+  });
+
+  it('overrides beat the plugins.aws config', async () => {
+    const files = {
+      '.env': 'AWS_LOCAL_PROFILE=dotenv\n',
+      'getdotenv.config.json': JSON.stringify({
+        plugins: { aws: { profile: 'cfg', region: 'us-east-2' } },
+      }),
+    };
+    await run(['sib'], files, (p) =>
+      p.use(awsPlugin()).use(sibling('sib', { profile: 'ovr' })),
+    );
+    expect(saw()?.session?.context).toMatchObject({
+      profile: 'ovr',
+      region: 'us-east-2',
+    });
+    expect(probes.flat()).not.toContain('cfg');
+
+    // Without overrides, the config applies.
+    seen = undefined;
+    await run(['sib'], files, (p) => p.use(awsPlugin()).use(sibling('sib')));
+    expect(saw()?.session?.context.profile).toBe('cfg');
+  });
+
+  it("strategy 'none': resolves only the region, no credential probes", async () => {
+    await run(
+      ['sib'],
+      { '.env': 'AWS_LOCAL_PROFILE=dev\nAWS_REGION=ap-south-1\n' },
+      (p) => p.use(awsPlugin()).use(sibling('sib', { strategy: 'none' })),
+    );
+    expect(saw()?.session?.context).toEqual({
+      profile: 'dev',
+      region: 'ap-south-1',
+    });
+    expect(exportCalls()).toEqual([]);
+  });
+
+  it('does not run for a help invocation', async () => {
+    await run(['sib', '-h'], { '.env': 'AWS_LOCAL_PROFILE=dev\n' }, (p) =>
+      p.use(awsPlugin()).use(sibling('sib')),
+    );
+    expect(saw()).toBeUndefined();
+    expect(probes).toEqual([]);
+  });
+});

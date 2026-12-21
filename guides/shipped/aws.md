@@ -6,7 +6,7 @@ title: aws
 
 The aws plugin establishes an AWS session when an `aws` command (or any child of `aws`) is invoked, writes the resolved region and credentials to `process.env`, and publishes a minimal, non‑sensitive breadcrumb under `ctx.plugins.aws` for downstream consumers. It also provides a small `aws` subcommand for session establishment and optional forwarding to the AWS CLI.
 
-> **Scoping**: The aws plugin's `afterResolve` hook only fires when the invoked command is `aws` or a descendant of `aws`. If a sibling plugin (e.g., `cmd`) is invoked, the aws plugin does not resolve credentials or write to `process.env`. This prevents unwanted side effects (such as SSO login prompts) on unrelated commands.
+> **Scoping**: The aws plugin's `afterResolve` hook only fires when the invoked command is `aws` or a descendant of `aws`. If a sibling plugin (e.g., `cmd`) is invoked, the aws plugin does not resolve credentials or write to `process.env`. This prevents unwanted side effects (such as SSO login prompts) on unrelated commands. A sibling that needs the session asks for it with [`ensureAwsSession`](#sessions-for-sibling-plugins).
 
 > **Peer dependency**: The aws plugin requires `@aws-sdk/client-sts` at runtime. It is listed as an optional peer dependency of `@karmaniverous/get-dotenv` — install it alongside the package when using this plugin:
 >
@@ -175,6 +175,38 @@ Notes:
 - Composition (`awsPlugin().use(whoamiPlugin())`) guarantees that the aws parent resolves profile/region/credentials before the child runs.
 - The child plugin does not need to manage profile/credential logic. The default AWS SDK providers will use environment variables populated by the aws parent.
 - For diagnostics without altering behavior, run with `--capture` or set `GETDOTENV_STDIO=pipe` to buffer outputs deterministically in CI.
+
+## Sessions for sibling plugins
+
+A plugin mounted _beside_ `aws` (not under it) gets no session from the aws hooks. When its command starts AWS-dependent processes, it asks for the session itself:
+
+```ts
+import { definePlugin } from '@karmaniverous/get-dotenv/cliHost';
+import { ensureAwsSession } from '@karmaniverous/get-dotenv/plugins/aws';
+
+export const devPlugin = () =>
+  definePlugin({
+    ns: 'dev',
+    setup(cli) {
+      cli.action(async () => {
+        const session = await ensureAwsSession(cli);
+        if (!session?.context.credentials) {
+          // No aws plugin mounted, or no credentials found: the caller decides.
+        }
+        // process.env already carries the session; for an explicit spawn env,
+        // layer session.env (keys it removes are undefined) over yours.
+      });
+    },
+  });
+```
+
+- `ensureAwsSession(cli, overrides?)` takes any command of the host. It finds the host's `aws` plugin by identity, so a mount renamed with `.use(awsPlugin(), { ns })` works. With no `aws` plugin mounted it returns `undefined`.
+- It resolves with the `plugins.aws` config, `overrides` over it (for example `{ loginOnDemand: false }` for a non-interactive run, or `{ strategy: 'none' }` for the region only).
+- It establishes the session once per invocation and applies it to `process.env` and `ctx.plugins.aws` exactly as the `aws` command does. If the aws hooks (an `aws …` command path) or an earlier call already established it, that session is returned and `overrides` are not applied.
+- It never throws for missing credentials: `context.credentials` is then absent.
+- It returns `{ context, env }`: the resolved `AwsContext` (`profile`, `region`, `credentials`) and the entries the session sets or removes (`awsSessionEnv`, also exported).
+
+Call it from an action (or any hook after the host resolves its context); actions don't run for help, so `<cli> dev -h` resolves nothing. Exported role credentials expire: a long-running child holds the credentials of the moment it started.
 
 ## Session‑only and AWS CLI forwarding
 

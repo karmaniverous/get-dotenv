@@ -9,6 +9,7 @@ import { definePlugin } from '@/src/cliHost';
 
 import { attachAwsAfterResolveHook } from './afterResolveHook';
 import { attachAwsDefaultAction } from './defaultAction';
+import { registerAwsPlugin } from './ensureAwsSession';
 import { attachAwsOptions, type AwsCommand } from './options';
 import { attachAwsPreSubcommandHook } from './preSubcommandHook';
 import { awsPluginConfigSchema } from './types';
@@ -28,6 +29,8 @@ export const awsPlugin = () => {
       cli.description(
         'Establish an AWS session and optionally forward to the AWS CLI',
       );
+      // Found by identity by ensureAwsSession, whatever the mount name (#102).
+      registerAwsPlugin(cli, plugin);
       awsCmd = attachAwsOptions(cli, plugin);
       attachAwsPreSubcommandHook(cli, plugin);
       attachAwsDefaultAction(cli, plugin, awsCmd);
@@ -50,4 +53,7 @@ export const awsPlugin = () => {
  */
 export type AwsPlugin = ReturnType<typeof awsPlugin>;
 
+export { awsSessionEnv } from './common';
+export { ensureAwsSession, type EnsuredAwsSession } from './ensureAwsSession';
+export type { AwsContext, AwsCredentials, AwsPluginConfig } from './types';
 export { getAwsRegion } from './utils';
