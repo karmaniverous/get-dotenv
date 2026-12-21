@@ -262,6 +262,20 @@ describe('8.3.0 placeholders (#105)', () => {
     },
   );
 
+  // The documented names, without `.exe` (guides/shell.md).
+  it.runIf(isWin).each(['pwsh', 'powershell'])(
+    '--shell %s runs the command and renders for it',
+    async (shell) => {
+      const r = await run([
+        '--shell',
+        shell,
+        '-c',
+        'node probe.mjs {{env.HOSTILE}}',
+      ]);
+      expect(argvs(r)).toEqual([[HOSTILE]]);
+    },
+  );
+
   it.runIf(isWin)('the cmd.exe render error fires', async () => {
     const cmdExe = await run(
       ['--shell', 'cmd.exe', '-c', 'node probe.mjs "{{env.HOSTILE}}"'],
