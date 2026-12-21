@@ -1,9 +1,9 @@
-/** src/plugins/cmd/actions/runner.ts
- * Unified runner for cmd subcommand and parent alias.
- * - Resolves command via scripts
- * - Emits --trace diagnostics (centralized helper with redaction/entropy)
- * - Preserves Node -e argv under shell-off
- * - Normalizes child env and honors capture
+/**
+ * Unified runner for the cmd subcommand, the default command and the parent
+ * alias: looks the command up (a script with its arguments, or the typed
+ * command), emits `--trace` diagnostics, renders its placeholders, keeps
+ * Node `-e` argv under shell-off, and spawns it with the child env. Spawns a
+ * child process and may read the nearest `package.json`.
  */
 import {
   buildSpawnEnv,
@@ -11,11 +11,18 @@ import {
   type GetDotenvCliOptions,
   type GetDotenvCliPublic,
   maybePreserveNodeEvalArgv,
-  resolveCommand,
-  resolveShell,
+  RenderError,
   runCommand,
+  ScriptUsageError,
 } from '@/src/cliHost';
+import {
+  type CommandRun,
+  renderForSpawn,
+  resolveRun,
+  writtenCommand,
+} from '@/src/cliHost/commandRun';
 import { shouldCapture } from '@/src/cliHost/exec';
+import { pkgReader } from '@/src/cliHost/render/pkg';
 import { traceChildEnv } from '@/src/diagnostics';
 import { tokenize } from '@/src/util';
 
@@ -53,14 +60,21 @@ export async function runCmdWithContext(
 
   const dotenv = cli.getCtx().dotenv;
 
-  // Build input string and note original argv (when available).
-  const parts: string[] = Array.isArray(command) ? command.map(String) : [];
-  const inputStr = Array.isArray(command) ? parts.join(' ') : command;
-
-  // Resolve command and shell from scripts/global.
-  const resolved = resolveCommand(scriptsCfg, inputStr);
-  if (debug) logger.debug('\n*** command ***\n', `'${resolved}'`);
-  const shellSetting = resolveShell(scriptsCfg, inputStr, shellPref);
+  // Look up the command: a script with its arguments, or the typed command.
+  let run: CommandRun;
+  try {
+    run = resolveRun(scriptsCfg, command, shellPref);
+  } catch (e) {
+    if (!(e instanceof ScriptUsageError)) throw e;
+    logger.error(e.message);
+    return 1;
+  }
+  // Typed positionals with a shell are one command string (Decision 60).
+  if (run.typed && run.shell !== false && typeof run.command !== 'string')
+    run = { ...run, command: writtenCommand(run.command) };
+  // The command as written, before rendering.
+  if (debug)
+    logger.debug('\n*** command ***\n', `'${writtenCommand(run.command)}'`);
 
   // Diagnostics: --trace [keys...]
   const traceOpt = trace;
@@ -85,28 +99,34 @@ export async function runCmdWithContext(
     } as const);
   }
 
-  // Preserve Node -e argv under shell-off when the script did not remap input.
-  let commandArg: string | string[] = resolved;
-  if (shellSetting === false && resolved === inputStr) {
-    if (Array.isArray(command)) {
-      commandArg = maybePreserveNodeEvalArgv(parts);
-    } else {
-      // A string command becomes argv only when it is a Node eval.
-      const toks = tokenize(inputStr, { preserveDoubledQuotes: true });
-      const evalArgv = maybePreserveNodeEvalArgv(toks);
-      if (evalArgv !== toks) commandArg = evalArgv;
-    }
-  }
-
   // Child env: compose nested bag and sanitize.
   const childOverlay = composeNestedEnv(merged, dotenv);
   const captureFlag = shouldCapture(capture);
+  const env = buildSpawnEnv(process.env, childOverlay);
+
+  let commandArg: string | string[];
+  try {
+    commandArg = renderForSpawn(
+      nodeEvalForm(run),
+      {
+        pkg: pkgReader(process.cwd()),
+        env,
+        params: run.params,
+      },
+      run.shell,
+    );
+  } catch (e) {
+    if (!(e instanceof RenderError)) throw e;
+    logger.error(e.message);
+    return 1;
+  }
 
   let exit: number;
   try {
-    exit = await runCommand(commandArg, shellSetting, {
-      env: buildSpawnEnv(process.env, childOverlay),
+    exit = await runCommand(commandArg, run.shell, {
+      env,
       stdio: captureFlag ? 'pipe' : 'inherit',
+      verbatimArgs: true,
     });
   } catch (e) {
     // Under unit tests, execa may be mocked to return undefined which causes
@@ -116,3 +136,16 @@ export async function runCmdWithContext(
   }
   return typeof exit === 'number' ? exit : 0;
 }
+
+/**
+ * A typed shell-off string that is a Node eval (`node -e <code>`) becomes
+ * argv, split keeping doubled quotes, so the code stays one argument; any
+ * other command is unchanged.
+ */
+const nodeEvalForm = (run: CommandRun): string | readonly string[] => {
+  if (!run.typed || run.shell !== false || typeof run.command !== 'string')
+    return run.command;
+  const toks = tokenize(run.command, { preserveDoubledQuotes: true });
+  const evalArgv = maybePreserveNodeEvalArgv(toks);
+  return evalArgv === toks ? run.command : evalArgv;
+};
