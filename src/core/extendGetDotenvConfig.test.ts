@@ -252,6 +252,27 @@ describe('#96 extendGetDotenvConfig', () => {
   });
 
   describe('undefined values (#98)', () => {
+    it('keeps keys named like inherited Object methods', () => {
+      const base: GetDotenvConfig<ProcessEnv> = {
+        vars: { toString: undefined, A: '1' },
+        plugins: { p: { hasOwnProperty: undefined } },
+      };
+      expect(extendGetDotenvConfig(base)).toStrictEqual(base);
+    });
+
+    it('keeps top-level keys an override declares as undefined', () => {
+      const overrides = {
+        dynamic: undefined,
+        requiredKeys: undefined,
+        schema: undefined,
+      } as never;
+      expect(extendGetDotenvConfig({}, overrides)).toStrictEqual({
+        dynamic: undefined,
+        requiredKeys: undefined,
+        schema: undefined,
+      });
+    });
+
     it('an undefined override keeps the key and never deletes the base value', () => {
       const base: GetDotenvConfig<ProcessEnv> = {
         vars: { A: '1' },

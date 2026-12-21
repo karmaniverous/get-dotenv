@@ -244,7 +244,8 @@ export function extendGetDotenvConfig<
   const merged = mergeInto(mergeInto({}, baseRest, true), overrideRest, true);
 
   // A key either side declares is kept, even with an undefined value (#98).
-  const declares = (key: string) => key in baseAny || key in overridesAny;
+  const declares = (key: string) =>
+    Object.hasOwn(baseAny, key) || Object.hasOwn(overridesAny, key);
   if (declares('schema')) merged['schema'] = mergedSchema;
   if (declares('dynamic')) merged['dynamic'] = mergedDynamic;
   if (declares('requiredKeys')) merged['requiredKeys'] = mergedRequiredKeys;

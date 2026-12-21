@@ -40,7 +40,8 @@ export const mergeInto = (
   for (const [key, sVal] of Object.entries(source)) {
     if (sVal === undefined) {
       // Never overwrite with undefined; optionally keep the key itself.
-      if (keepUndefinedKeys && !(key in target)) target[key] = undefined;
+      if (keepUndefinedKeys && !Object.hasOwn(target, key))
+        target[key] = undefined;
       continue;
     }
     const tVal = target[key];
