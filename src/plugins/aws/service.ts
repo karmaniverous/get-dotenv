@@ -1,5 +1,6 @@
 import { runCommand, runCommandResult, stripOne } from '@/src/cliHost';
 
+import { canLoginInteractively } from './interactive';
 import type { AwsContext, AwsCredentials } from './types';
 import type { ResolveAwsContextOptions } from './types';
 
@@ -216,7 +217,8 @@ const isSsoProfile = async (
 };
 
 // A profile's credentials: export-credentials; on failure, for an SSO profile
-// with `loginOnDemand`, an interactive login and one retry; then the
+// with `loginOnDemand` in an interactive run (a TTY, not CI: #102), a login
+// and one retry; then the
 // profile's static keys. Returns the deadline left for later lookups: the
 // login is outside the budget, so after it a fresh one starts (#80).
 const profileCredentials = async (
@@ -229,11 +231,16 @@ const profileCredentials = async (
   let credentials = await exportCredentials(profile, deadlineMs);
 
   // On failure, detect SSO and optionally login then retry
-  if (
+  const login =
     !credentials &&
     (await isSsoProfile(profile, deadlineMs)) &&
-    cfg.loginOnDemand
-  ) {
+    cfg.loginOnDemand;
+  if (login && !canLoginInteractively()) {
+    // A login would wait on a terminal nobody can answer (#102).
+    process.stderr.write(
+      `[aws] skipping sso login for profile '${profile}': no TTY, or CI is set; run 'aws sso login --profile ${profile}' first\n`,
+    );
+  } else if (login) {
     // Interactive login (no timeout by default), then retry export once.
     const exit = await runCommand(
       ['aws', 'sso', 'login', '--profile', profile],

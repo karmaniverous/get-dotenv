@@ -12,6 +12,9 @@ import { resolveAwsContext } from './service';
 /** `aws configure get <key>` answers, before and after the login. */
 let answers: Record<string, string> = {};
 /** export-credentials stdout after the login (else it fails). */
+/** The login runs as in an interactive terminal (#102). */
+vi.mock('./interactive', () => ({ canLoginInteractively: () => true }));
+
 let exportAfterLogin: string | undefined;
 let loggedIn = false;
 const calls: Array<{ argv: string; timeoutMs: number | undefined }> = [];
