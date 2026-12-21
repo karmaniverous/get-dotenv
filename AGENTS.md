@@ -1,10 +1,10 @@
 # AGENTS.md
 
-Standing rules for every agent (human or AI) working on a pull request in this repository. They apply to every step of the get-dotenv 8.0.0 dev plan (one branch, `feature/gh-44-get-dotenv-8`, and one PR, [#93](https://github.com/karmaniverous/get-dotenv/pull/93)) and stay until replaced. Each step's brief says "follow AGENTS.md"; these rules are part of every step.
+Standing rules for every agent (human or AI) working on a pull request in this repository. They apply to every PR of the get-dotenv 8.3.0 dev plan (four PRs in three waves, one branch each, named `feature/gh-<issue>-…` for its issue: [#103](https://github.com/karmaniverous/get-dotenv/issues/103), [#104](https://github.com/karmaniverous/get-dotenv/issues/104), [#105](https://github.com/karmaniverous/get-dotenv/issues/105), [#106](https://github.com/karmaniverous/get-dotenv/issues/106)) and stay until replaced. The 8.0.0 plan these rules were written for shipped in [#93](https://github.com/karmaniverous/get-dotenv/pull/93). Each step's brief says "follow AGENTS.md"; these rules are part of every step.
 
 ## Source of truth
 
-- The locked product spec (its 8.0.0 Next Version section, decisions and dev plan) is the source of truth. Don't change the spec from a PR. Owner decisions are constraints: never reverse one in code. If real code contradicts the spec, or a decision looks wrong, stop and report it.
+- The locked product spec (the 8.3.0 version file's Scope, Design and dev plan, and the decision log) is the source of truth. Don't change the spec from a PR. Owner decisions are constraints: never reverse one in code. If real code contradicts the spec, or a decision looks wrong, stop and report it.
 - Do only the step you were given. Steps run in order; each depends only on the steps before it.
 
 ## Step gate
@@ -37,11 +37,11 @@ Every step ends with this gate. It is part of the step's definition and is enfor
 
 ## Finishing step
 
-The finishing step (S15) runs the `jeeves-pr-review` passes. Their results go in the finishing table in the PR description, one row per pass. `gh pr ready` is not run while any row is blank.
+Each PR's finishing step runs the `jeeves-pr-review` passes. Their results go in the finishing table in the PR description, one row per pass. `gh pr ready` is not run while any row is blank.
 
 | Pass                   | What it checks                                                                                                                                                                                                                  |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Completeness           | Every item in the plan's Covers column, and every 4.11 checklist item this repo owns, is traced to the code and the test that proves it, with links.                                                                            |
+| Completeness           | Every item of the PR's dev plan rows and issue, and every Verification item they own, is traced to the code and the test that proves it, with links.                                                                            |
 | SOLID/DRY              | Over the whole PR diff.                                                                                                                                                                                                         |
 | Test adequacy          | Coverage for each touched file is at least its baseline, and new files have their own threshold. A mutation check per new module and no trivial tests. Tests that run in workers or child processes also get same-thread tests. |
 | Docs sync              | README and guides checked against the code, and README examples run as tests where the repo does this. TypeDoc has 0 warnings.                                                                                                  |
@@ -58,11 +58,11 @@ The finishing step (S15) runs the `jeeves-pr-review` passes. Their results go in
 
 - Branch names follow `.lefthook/pre-commit/branch-naming-policy` (`feature/`, `bugfix/`, `chore/`, `docs/`, `hotfix/`; no dots).
 - Conventional Commits. Commit in logical steps, and **push after every commit**.
-- The `add-issue` commit hook prefixes every commit message with `[GH-44]`, taken from the branch name. That prefix is intended: commit normally, and never skip or exclude a hook.
+- The `add-issue` commit hook prefixes every commit message with `[GH-<issue>]`, taken from the branch name. That prefix is intended: commit normally, and never skip or exclude a hook.
 - Immediately before **every** push, run:
 
   ```bash
-  gh pr list --repo karmaniverous/get-dotenv --head feature/gh-44-get-dotenv-8 --state all --json number,state
+  gh pr list --repo karmaniverous/get-dotenv --head <this PR's branch> --state all --json number,state
   ```
 
   If the newest PR on the branch is `MERGED` or `CLOSED`, stop and report; don't push.
