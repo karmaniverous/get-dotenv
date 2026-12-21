@@ -70,7 +70,7 @@ type Run = Awaited<ReturnType<typeof run>>;
 // On Windows the default shell is pwsh.exe where it is installed (as on CI)
 // and powershell.exe otherwise (D72): PowerShell cases run under each.
 // `shell` is the default each row must resolve (checked in the --debug case),
-// so the rows can't silently run the same shell.
+// so on CI the rows can't silently run the same shell.
 const defaultShells: {
   name: string;
   extra: Partial<CliCase>;

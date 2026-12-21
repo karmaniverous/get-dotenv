@@ -29,7 +29,9 @@ The Windows default picks PowerShell 7 when it can find it. To choose for yourse
 
 The `.exe` is optional, and a full path works too. Placeholders are quoted for the shell that runs the command, so a script renders correctly under either (see [Scripts, params and placeholders](./scripts.md)).
 
-A shell name applies on every platform, so `"powershell"` in a committed config breaks the same commands on Linux and macOS. Set it where it fits:
+The root choice covers typed commands and string scripts. A script entry or plugin config whose own `shell` is `true` keeps the default shown above (the built-in `git-status` is one), so name the shell in that entry if it must run under a particular PowerShell.
+
+A shell name applies on every platform, so `"powershell"` (or `"pwsh"` where pwsh isn't installed) in a committed config breaks the same commands on Linux and macOS. Set it where it fits:
 
 - **One machine:** the gitignored local config, `getdotenv.config.local.json`:
 
@@ -37,7 +39,7 @@ A shell name applies on every platform, so `"powershell"` in a committed config 
   { "rootOptionDefaults": { "shell": "powershell" } }
   ```
 
-- **The whole project, on Windows only:** a JS or TS config that chooses by platform (`true` keeps the default elsewhere):
+- **The whole project, on Windows only:** a JS or TS config that chooses by platform (`true` keeps the default elsewhere). The loader reads only the first project config it finds (JSON, then YAML, JS, TS), so this file replaces `getdotenv.config.json` rather than sitting beside it:
 
   ```ts
   // getdotenv.config.ts
@@ -48,7 +50,7 @@ A shell name applies on every platform, so `"powershell"` in a committed config 
   };
   ```
 
-- **One script:** the entry's own shell, `{ "cmd": "...", "shell": "pwsh" }`.
+- **One script:** the entry's own shell, `{ "cmd": "...", "shell": "pwsh" }`, for a script that only runs where that shell is installed.
 - **One run:** `getdotenv --shell powershell cmd ...`.
 
 ## Plain vs shell mode
