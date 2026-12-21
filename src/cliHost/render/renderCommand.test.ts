@@ -188,6 +188,20 @@ describe('env keys on Windows', () => {
     ).toThrow(RenderError);
   });
 
+  it('on Windows, HOME falls back to USERPROFILE, as in the child', () => {
+    Object.defineProperty(process, 'platform', { value: 'win32' });
+    expect(
+      renderCommand(['{{env.HOME}}'], { env: { USERPROFILE: 'C:\\u' } }, false),
+    ).toEqual(['C:\\u']);
+  });
+
+  it('elsewhere, TMPDIR falls back to TMP, as in the child', () => {
+    Object.defineProperty(process, 'platform', { value: 'linux' });
+    expect(
+      renderCommand(['{{env.TMPDIR}}'], { env: { TMP: '/t' } }, false),
+    ).toEqual(['/t']);
+  });
+
   it('on Windows the last defined match wins, as in the child', () => {
     Object.defineProperty(process, 'platform', { value: 'win32' });
     const env = { Path: 'b', PATH: 'a', path: undefined };

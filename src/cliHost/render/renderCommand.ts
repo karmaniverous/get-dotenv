@@ -46,7 +46,10 @@ import { renderPowerShell } from './powershell';
  * @returns The rendered command: a string for a string with a shell, argv
  *   otherwise.
  * @throws `RenderError` for a placeholder with no value, a `null`,
- *   array or object value, or a value the shell can't carry where it sits.
+ *   array or object value, a value the shell can't carry where it sits, a
+ *   placeholder after shell syntax the renderer doesn't track (Decision 67),
+ *   or an escaped placeholder holding a quote, backtick, `$`, `%`, `#` or
+ *   backslash.
  *   The message names the command as written and the placeholder, never a
  *   value.
  *

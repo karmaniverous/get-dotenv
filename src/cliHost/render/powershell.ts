@@ -29,13 +29,11 @@ const SIMPLE_BRACE = /^\$\{[^}`'"\u2018-\u201E]*\}/;
  * @param command - The command.
  * @param i - A position outside `'…'` that no backtick escapes.
  * @param state - Whether `i` is bare or inside `"…"`.
- * @param wordStart - In a bare word, `i` starts it.
  */
 const unmodelled = (
   command: string,
   i: number,
   state: 'bare' | 'double',
-  wordStart: boolean,
 ): string | undefined => {
   const c = command.charAt(i);
   const next = command.charAt(i + 1);
@@ -45,8 +43,9 @@ const unmodelled = (
     return c === '$' && next === '(' ? 'a $(…) inside "…"' : undefined;
   if (c === '@' && (SINGLE.test(next) || DOUBLE.test(next)))
     return 'a here-string';
-  if (wordStart && (c === '#' || (c === '<' && next === '#')))
-    return 'a comment';
+  // A `#` can start a comment mid-word too (after a closing quote or a
+  // comma), so any unquoted `#` counts.
+  if (c === '#') return 'a comment';
   return undefined;
 };
 
@@ -62,7 +61,11 @@ interface Word {
   quotedPlaceholder: Match | undefined;
   /** The argument PowerShell makes of the word, with values in it. */
   meaning: string;
-  /** Its meaning depends on expansion (`$`, `@`, `,`, `<`, `>`, or a backtick in `"…"`). */
+  /**
+   * Its meaning depends on expansion: `$`, `@`, `,`, `<`, `>` or a backtick
+   * escape (backtick-n, for example) outside quotes, or `$` or a backtick in
+   * `"…"`.
+   */
   dynamic: boolean;
   /** It holds text a single-quoted rewrite can't keep. */
   unsafe: boolean;
@@ -88,7 +91,8 @@ export const renderPowerShell = (
   let state: 'bare' | 'single' | 'double' = 'bare';
   let commandPosition = true;
   let word: Word | undefined;
-  // The text just written is a `$` inside "…" that expands what follows.
+  // The text just written is a `$` inside "…", and a name after it, which a
+  // value's text would extend or replace.
   let dollar = false;
   // The first syntax met whose quoting isn't tracked.
   let after: string | undefined;
@@ -116,6 +120,9 @@ export const renderPowerShell = (
           'PowerShell reads an argument --% as its stop-parsing marker, even quoted',
         );
       out += raw;
+      // The rest of the line goes to the program unparsed.
+      if (first === undefined && word.meaning === '--%')
+        after ??= 'the stop-parsing marker --%';
     } else if (unsafe)
       throw values.error(
         placeholder,
@@ -126,7 +133,7 @@ export const renderPowerShell = (
         ? `& ${powerShellLiteral(text)}`
         : quoteForShell(text, shell);
     // An assignment's value is a pipeline: its first word is a command.
-    if (raw === '=') commandPosition = true;
+    if (/^(?:[-+*/%]|\?\?)?=$/.test(raw)) commandPosition = true;
     word = undefined;
   };
   const current = (): Word => {
@@ -158,6 +165,7 @@ export const renderPowerShell = (
       const w = current();
       i += match.text.length + (escaped ? 1 : 0);
       if (escaped) {
+        values.literal(match);
         w.raw += match.text;
         w.text += match.text;
         w.meaning += match.text;
@@ -171,7 +179,7 @@ export const renderPowerShell = (
         if (dollar)
           throw values.error(
             match,
-            'a $ right before it would expand the value; escape the $ or move it',
+            'a $ or $name right before it would expand the value; escape the $ or move it',
           );
         const value = values.text(match);
         w.quotedPlaceholder ??= match;
@@ -186,8 +194,9 @@ export const renderPowerShell = (
     if (state !== 'bare') {
       const w = current();
       const closing = state === 'single' ? SINGLE : DOUBLE;
-      dollar = state === 'double' && c === '$';
-      if (state === 'double') after ??= unmodelled(command, i, state, false);
+      dollar =
+        state === 'double' && (c === '$' || (dollar && /[\w:?]/.test(c)));
+      if (state === 'double') after ??= unmodelled(command, i, state);
       if (state === 'double' && (c === '`' || c === '$')) w.dynamic = true;
       if (state === 'double' && c === '`') {
         w.raw += c + next;
@@ -221,7 +230,7 @@ export const renderPowerShell = (
       continue;
     }
 
-    after ??= unmodelled(command, i, state, word === undefined);
+    after ??= unmodelled(command, i, state);
     const w = current();
     if (UNSAFE.test(c)) w.unsafe = true;
     if (/[$@,<>]/.test(c)) w.dynamic = true;

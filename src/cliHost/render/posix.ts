@@ -40,13 +40,18 @@ const unmodelled = (
 ): string | undefined => {
   const c = command.charAt(i);
   const next = command.charAt(i + 1);
+  const two = c + next;
   if (c === '`') return 'a backtick command substitution';
   if (c === '$' && next === '{' && !SIMPLE_BRACE.test(command.slice(i)))
     return 'a ${…} expansion';
-  if (state === 'double')
-    return c === '$' && next === '(' ? 'a $(…) inside "…"' : undefined;
-  if (c === '$' && next === "'") return "a $'…' string";
-  if (c === '<' && next === '<') return 'a heredoc';
+  // Arithmetic reads a value's text as an expression, `$(…)` included.
+  if (two === '$[' || command.startsWith('$((', i))
+    return 'an arithmetic expansion';
+  if (state === 'double') return two === '$(' ? 'a $(…) inside "…"' : undefined;
+  if (two === '((') return 'a ((…)) command';
+  if (two === '[[') return 'a [[…]] command';
+  if (two === "$'") return "a $'…' string";
+  if (two === '<<') return 'a heredoc';
   if (c === '#' && (i === 0 || /[\s;&|()<>]/.test(command.charAt(i - 1))))
     return 'a comment';
   return undefined;
@@ -66,24 +71,30 @@ export const renderPosix = (
 ): string => {
   let out = '';
   let state: State = 'bare';
-  // The text just written is a `$` that expands what follows.
+  // The text just written is a `$` and a name after it, which a value's text
+  // would extend or replace.
   let dollar = false;
+  // An escaped placeholder's text runs to here: read as ordinary text.
+  let literalEnd = 0;
   // The first syntax met whose quoting isn't tracked.
   let after: string | undefined;
   for (let i = 0; i < command.length;) {
-    const escaped = escapedPlaceholderAt(command, i);
+    const escaped =
+      i < literalEnd ? undefined : escapedPlaceholderAt(command, i);
     if (escaped !== undefined) {
-      out += escaped.text;
-      i += escaped.text.length + 1;
+      // Drop the backslash; the placeholder's text is then read as written.
+      values.literal(escaped);
       dollar = false;
+      i += 1;
+      literalEnd = i + escaped.text.length;
       continue;
     }
-    const match = placeholderAt(command, i);
+    const match = i < literalEnd ? undefined : placeholderAt(command, i);
     if (match !== undefined) {
       if (dollar)
         throw values.error(
           match,
-          'a $ right before it would expand the value; escape the $ or move it',
+          'a $ or $name right before it would expand the value; escape the $ or move it',
         );
       if (after !== undefined)
         throw values.error(
@@ -101,7 +112,7 @@ export const renderPosix = (
       continue;
     }
     const c = command.charAt(i);
-    dollar = c === '$' && state !== 'single';
+    dollar = state !== 'single' && (c === '$' || (dollar && /\w/.test(c)));
     if (state !== 'single') after ??= unmodelled(command, i, state);
     if (c === '\\' && state !== 'single') {
       out += command.slice(i, i + 2);

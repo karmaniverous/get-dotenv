@@ -41,7 +41,12 @@ export const pkgReader = (
             throw new Error('it is not a JSON object');
           pkg = parsed as Record<string, unknown>;
         } catch (err) {
-          error = new Error(`${file}: ${(err as Error).message}`);
+          // JSON.parse quotes part of the file; name the problem only.
+          const problem =
+            err instanceof SyntaxError
+              ? 'it is not valid JSON'
+              : (err as Error).message;
+          error = new Error(`${file}: ${problem}`);
         }
       }
     }

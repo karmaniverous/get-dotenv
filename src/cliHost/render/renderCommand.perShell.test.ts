@@ -1,6 +1,6 @@
 /**
  * #104: what `renderCommand` writes for a placeholder in each shell's
- * contexts, and what it refuses (Decisions 59, 63 and 64).
+ * contexts, and what it refuses (Decisions 59, 63, 64, 67 and 68).
  */
 import { describe, expect, it } from 'vitest';
 
@@ -60,6 +60,14 @@ describe('string insertion per shell', () => {
     ['cmd.exe', 'echo %PATH:a=b% {{params.tool}}', 'echo %PATH:a=b% ^"node^"'],
     ['cmd.exe', 'echo 5%{{params.tool}} x:y%', 'echo 5%^"node^" x:y%'],
     ['cmd.exe', 'echo {{params.tool}}%PATH:a=b%', 'echo ^"node^"%PATH:a=b%'],
+    ['cmd.exe', 'echo %\\{{params.tool}}%', 'echo %{{params.tool}}%'],
+    ['cmd.exe', 'echo "%x{{params.tool}}"', 'echo "%xnode"'],
+    ['/bin/bash', 'echo a#b ${HOME}/{{params.tool}}', 'echo a#b ${HOME}/node'],
+    ['/bin/bash', 'echo "$HOME/{{params.tool}}"', 'echo "$HOME/node"'],
+    ['pwsh', '$a += {{params.tool}} -v', "$a += & 'node' -v"],
+    ['pwsh', '$a ??= {{params.tool}} -v', "$a ??= & 'node' -v"],
+    ['pwsh', 'x\r{{params.tool}} -v', "x\r& 'node' -v"],
+    ['pwsh', 'echo \\{{params.tool}}', 'echo {{params.tool}}'],
     ['pwsh', "echo '${{params.tool}}'", "echo '$node'"],
     [
       '/bin/bash',
@@ -68,7 +76,7 @@ describe('string insertion per shell', () => {
     ],
     ['/bin/bash', 'echo \\` a#b {{params.tool}}', 'echo \\` a#b node'],
     ['/bin/bash', "echo '`#' {{params.tool}}", "echo '`#' node"],
-    ['pwsh', 'echo ${env:X} a#b {{params.tool}}', "echo ${env:X} a#b 'node'"],
+    ['pwsh', 'echo ${env:X} a-b {{params.tool}}', "echo ${env:X} a-b 'node'"],
     ['/bin/bash', 'echo "${@}" < f {{params.tool}}', 'echo "${@}" < f node'],
     [
       'pwsh',
@@ -118,12 +126,60 @@ describe('string insertion per shell', () => {
     ['pwsh', 'echo `a{{params.tool}}', 'quote the word that holds it'],
     ['pwsh', 'echo "{{params.dd}}"', '--% as its stop-parsing marker'],
     ['pwsh', 'echo "-{{params.pct}}"', '--% as its stop-parsing marker'],
-    ['pwsh', 'echo "USD ${{params.tool}}"', 'a $ right before it'],
-    ['pwsh', 'echo \u201C${{params.tool}}\u201D', 'a $ right before it'],
-    ['/bin/bash', 'echo "USD ${{params.tool}}"', 'a $ right before it'],
-    ['/bin/bash', 'echo ${{params.tool}}', 'a $ right before it'],
+    ['pwsh', 'echo "USD ${{params.tool}}"', 'a $ or $name right before it'],
+    [
+      'pwsh',
+      'echo \u201C${{params.tool}}\u201D',
+      'a $ or $name right before it',
+    ],
+    [
+      '/bin/bash',
+      'echo "USD ${{params.tool}}"',
+      'a $ or $name right before it',
+    ],
+    ['/bin/bash', 'echo ${{params.tool}}', 'a $ or $name right before it'],
     ['powershell.exe', 'echo a`n{{params.tool}}', 'a backtick escape'],
-    ['cmd.exe', 'echo {{params.edit}} 50%', 'variable edit'],
+    ['cmd.exe', 'echo {{params.edit}} 50%', 'would reach into its value'],
+    ['cmd.exe', 'echo "%{{params.one}}%"', 'would reach into its value'],
+    ['cmd.exe', 'echo 5% "%{{params.one}}%"', 'would reach into its value'],
+    ['cmd.exe', "echo \\{{env.a'b}} {{params.tool}}", 'must not hold a quote'],
+    [
+      '/bin/bash',
+      "node x \\{{env.a'b}} {{params.tool}} '",
+      'must not hold a quote',
+    ],
+    ['pwsh', 'echo \\{{env.a"b}} {{params.tool}}', 'must not hold a quote'],
+    [
+      '/bin/bash',
+      'echo $(( {{params.tool}} ))',
+      'after an arithmetic expansion',
+    ],
+    [
+      '/bin/bash',
+      'echo "$(( {{params.tool}} ))"',
+      'after an arithmetic expansion',
+    ],
+    ['/bin/bash', 'echo $[ {{params.tool}} ]', 'after an arithmetic expansion'],
+    ['/bin/bash', '(( {{params.tool}} ))', 'after a ((…)) command'],
+    ['/bin/bash', '[[ {{params.tool}} -eq 1 ]]', 'after a [[…]] command'],
+    ['/bin/bash', "#x'\necho {{params.tool}}", 'after a comment'],
+    ['/bin/bash', "a;# it's\necho {{params.tool}}", 'after a comment'],
+    ['/bin/bash', 'echo "$HO{{params.tool}}"', 'a $ or $name right before it'],
+    ['/bin/bash', 'echo $HO{{params.tool}}', 'a $ or $name right before it'],
+    ['pwsh', 'echo "$env:HO{{params.tool}}"', 'a $ or $name right before it'],
+    ['pwsh', 'node x --% {{params.tool}}', 'after the stop-parsing marker --%'],
+    [
+      'pwsh',
+      "node x '--%' {{params.tool}}",
+      'after the stop-parsing marker --%',
+    ],
+    ['pwsh', "echo 'a'# don't\necho {{params.tool}}", 'after a comment'],
+    ['pwsh', "echo a,# don't\necho {{params.tool}}", 'after a comment'],
+    ['pwsh', 'echo a#b {{params.tool}}', 'after a comment'],
+    ['pwsh', 'echo @\u2018\nx\n\u2019@ {{params.tool}}', 'after a here-string'],
+    ['pwsh', 'echo @\u201Cx\u201D {{params.tool}}', 'after a here-string'],
+    ['pwsh', 'echo ${a\u2019b} {{params.tool}}', 'after a ${…} variable'],
+    ['powershell.exe', 'echo a`t{{params.tool}}', 'a backtick escape'],
     ['/bin/bash', 'echo "$(echo "{{params.tool}}")"', 'after a $(…) inside'],
     ['/bin/bash', 'echo `echo {{params.tool}}`', 'after a backtick'],
     ['/bin/bash', "echo $'a' {{params.tool}}", "after a $'…' string"],
@@ -137,8 +193,12 @@ describe('string insertion per shell', () => {
     ['pwsh', "x <# it's #> {{params.tool}}", 'after a comment'],
     ['pwsh', "echo ${a'b} {{params.tool}}", 'after a ${…} variable'],
     ['powershell.exe', "x # it's\necho {{params.tool}}", 'after a comment'],
-    ['cmd.exe', 'echo %PATH:a={{params.tool}}%', 'variable edit'],
-    ['cmd.exe', 'echo "%PATH:a={{params.tool}}%"', 'variable edit'],
+    ['cmd.exe', 'echo %PATH:a={{params.tool}}%', 'would reach into its value'],
+    [
+      'cmd.exe',
+      'echo "%PATH:a={{params.tool}}%"',
+      'would reach into its value',
+    ],
     ['powershell.exe', 'echo "$HOME {{params.tool}}"', 'must not use $'],
     ['powershell.exe', "echo $a'{{params.tool}}'", 'must not use $'],
     ['powershell.exe', 'echo "`n{{params.tool}}"', 'must not use $'],
@@ -156,6 +216,7 @@ describe('string insertion per shell', () => {
         nl: 'a\nb',
         pct: '-%',
         edit: '%PATH:a=',
+        one: 'P',
       },
     };
     const err = renderError(() => renderCommand(command, d, shell));

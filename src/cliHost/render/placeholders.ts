@@ -3,6 +3,7 @@
  * `{{pkg.…}}`, `{{env.…}}` and `{{params.…}}`, the `\{{` escape, and turning
  * a placeholder into its text or a {@link RenderError}. Pure, no I/O.
  */
+import { buildSpawnEnv } from '../spawnEnv';
 
 /**
  * What a command's placeholders read: `pkg` (the nearest `package.json`, or
@@ -108,17 +109,21 @@ const child = (from: unknown, key: string): unknown =>
     : undefined;
 
 /**
- * The env value of `key`. On Windows the key matches without regard to case
- * and, as in the child's environment, the last defined match wins.
+ * The value of `key` in the child's environment as {@link buildSpawnEnv}
+ * builds it (undefined dropped; on Windows, case variants collapsed, `HOME`
+ * and `TMP`/`TEMP` filled in; on POSIX, `TMPDIR`). On Windows the key
+ * matches without regard to case.
  */
-const envValue = (env: RenderData['env'], key: string): unknown => {
+const envValue = (env: NodeJS.ProcessEnv, key: string): unknown => {
   if (process.platform !== 'win32') return child(env, key);
   const lower = key.toLowerCase();
-  return Object.keys(env)
-    .filter((k) => k.toLowerCase() === lower && env[k] !== undefined)
-    .map((k) => env[k])
-    .pop();
+  const found = Object.keys(env).find((k) => k.toLowerCase() === lower);
+  return found === undefined ? undefined : env[found];
 };
+
+// Characters that change how a shell reads the text around them. An escaped
+// placeholder is written as is, so it must hold none of them.
+const LITERAL_UNSAFE = /['"`$%#\\\u2018-\u201E]/;
 
 /**
  * Turns placeholders into their text for one command, reading `pkg` at most
@@ -128,6 +133,7 @@ export class PlaceholderValues {
   private pkgRead = false;
   private pkg: Record<string, unknown> | undefined;
   private pkgError: string | undefined;
+  private spawnEnv: NodeJS.ProcessEnv | undefined;
 
   /**
    * @param command - The command as written (for error messages).
@@ -155,8 +161,10 @@ export class PlaceholderValues {
       if (pkg === undefined)
         throw this.error(match, 'there is no package.json');
       value = child(pkg, first);
-    } else if (match.root === 'env') value = envValue(this.data.env, first);
-    else value = child(this.data.params ?? {}, first);
+    } else if (match.root === 'env') {
+      this.spawnEnv ??= buildSpawnEnv(this.data.env);
+      value = envValue(this.spawnEnv, first);
+    } else value = child(this.data.params ?? {}, first);
     value = rest.reduce(child, value);
 
     if (typeof value === 'string') return value;
@@ -164,6 +172,22 @@ export class PlaceholderValues {
       return JSON.stringify(value);
     if (value === undefined) throw this.error(match, 'it has no value');
     throw this.error(match, 'its value is not a string, number or boolean');
+  }
+
+  /**
+   * An escaped placeholder's text, written as is into a shell command.
+   *
+   * @param match - The escaped placeholder.
+   * @throws {@link RenderError} when it holds a quote, backtick, `$`, `%`,
+   * `#` or backslash, which would change how the shell reads what follows.
+   */
+  literal(match: Match): string {
+    if (LITERAL_UNSAFE.test(match.text))
+      throw this.error(
+        match,
+        'an escaped placeholder written into a shell command must not hold a quote, backtick, $, %, # or backslash',
+      );
+    return match.text;
   }
 
   /**
