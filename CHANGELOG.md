@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file.
 
+## [8.3.0](https://github.com/karmaniverous/get-dotenv/compare/v8.2.1...v8.3.0) - 2026-12-21
+
+### Documentation
+
+- Add John Galt Services line to README footer ([3e0555a](https://github.com/karmaniverous/get-dotenv/commit/3e0555a9c42d3556d82d7b1ae443f412f2246ab2))
+
+### Miscellaneous Tasks
+
+- Remove stray _nm_old rollup binary and ignore it ([bdaf032](https://github.com/karmaniverous/get-dotenv/commit/bdaf03205540f5b6943b63d970b43ed1e64992f2))
+- *(deps)* Update dependencies within peer constraints ([542ba8f](https://github.com/karmaniverous/get-dotenv/commit/542ba8f60c4502f8ccc312315d8415d921bea501))
+
 ## [8.2.1](https://github.com/karmaniverous/get-dotenv/compare/v8.2.0...v8.2.1) - 2026-11-29
 
 ### Bug Fixes
@@ -20,6 +31,10 @@ All notable changes to this project will be documented in this file.
 ### Testing
 
 - Give each worker its own bundled child loader ([27c3ece](https://github.com/karmaniverous/get-dotenv/commit/27c3ecee507b36a9d35e274562ff861dda04c5bc))
+
+### Miscellaneous Tasks
+
+- Release v8.2.1 ([e287caa](https://github.com/karmaniverous/get-dotenv/commit/e287caa56ceb0dcb3ca70c7194b5aa69bb7d94c7))
 
 ## [8.2.0](https://github.com/karmaniverous/get-dotenv/compare/v8.1.0...v8.2.0) - 2026-11-23
 
