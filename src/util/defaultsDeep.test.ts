@@ -28,6 +28,14 @@ describe('defaultsDeep', () => {
     expect(result).toEqual(base);
   });
 
+  it('does not create keys whose only value is undefined', () => {
+    const result = defaultsDeep<Record<string, unknown>>(
+      { a: undefined, nested: { b: undefined } },
+      { c: undefined },
+    );
+    expect(result).toStrictEqual({ nested: {} });
+  });
+
   it('replaces non-objects', () => {
     const result = defaultsDeep(
       { value: { x: 1 } },

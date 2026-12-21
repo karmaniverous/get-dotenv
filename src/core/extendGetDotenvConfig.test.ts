@@ -220,5 +220,59 @@ describe('#96 extendGetDotenvConfig', () => {
         Object.keys(base.dynamic),
       );
     });
+
+    it('keeps keys whose value is undefined, at any depth (#98)', () => {
+      // Values read from process.env at import, unset: the keys exist with
+      // undefined (VeteranCrowd service-core's base config).
+      const base: GetDotenvConfig<ProcessEnv> = {
+        plugins: {
+          'aws/dynamodb': {
+            generate: {
+              version: undefined,
+              tableProperties: { tableName: undefined },
+            },
+            migrate: { toVersion: undefined },
+          },
+        },
+        vars: { A: '1', B: undefined },
+      };
+      expect(extendGetDotenvConfig(base)).toStrictEqual(base);
+    });
+
+    it('keeps top-level schema, dynamic and requiredKeys keys that are undefined (#98)', () => {
+      // A JS config can declare them with undefined; the types forbid it.
+      const base = {
+        vars: { A: '1' },
+        dynamic: undefined,
+        requiredKeys: undefined,
+        schema: undefined,
+      } as unknown as GetDotenvConfig<ProcessEnv>;
+      expect(extendGetDotenvConfig(base)).toStrictEqual(base);
+    });
+  });
+
+  describe('undefined values (#98)', () => {
+    it('an undefined override keeps the key and never deletes the base value', () => {
+      const base: GetDotenvConfig<ProcessEnv> = {
+        vars: { A: '1' },
+        plugins: { p: { x: 1 } },
+      };
+      const overrides = {
+        vars: { A: undefined, B: undefined },
+        plugins: { p: { x: undefined, y: undefined }, q: { z: undefined } },
+      };
+      const extended = extendGetDotenvConfig(base, overrides);
+      expect(extended.vars).toStrictEqual({ A: '1', B: undefined });
+      expect(extended.plugins).toStrictEqual({
+        p: { x: 1, y: undefined },
+        q: { z: undefined },
+      });
+    });
+
+    it('a defined override replaces an undefined base value', () => {
+      const base: GetDotenvConfig<ProcessEnv> = { vars: { A: undefined } };
+      const extended = extendGetDotenvConfig(base, { vars: { A: '2' } });
+      expect(extended.vars).toStrictEqual({ A: '2' });
+    });
   });
 });
