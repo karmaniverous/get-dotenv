@@ -73,7 +73,7 @@ describe('8.3.0 placeholders (#105)', () => {
       "node probe.mjs {{pkg.version}} '{{ pkg.version }}' {{env.APP}} {{pkg.n}} {{pkg.b}} {{pkg.scripts.build:watch}} '\\{{pkg.version}}'",
     ]);
     expect(argvs(r)).toEqual([
-      ['8.3.0', '8.3.0', 'base', '3', 'true', 'w', '{{pkg.version}}'],
+      ['3.1.4', '3.1.4', 'base', '3', 'true', 'w', '{{pkg.version}}'],
     ]);
   });
 
@@ -152,7 +152,7 @@ describe('8.3.0 placeholders (#105)', () => {
       'node probe.mjs -m "Release {{pkg.version}}" {{pkg.version}}-rc release/{{pkg.version}}',
     ]);
     expect(argvs(r)).toEqual([
-      ['-m', 'Release 8.3.0', '8.3.0-rc', 'release/8.3.0'],
+      ['-m', 'Release 3.1.4', '3.1.4-rc', 'release/3.1.4'],
     ]);
   });
 
@@ -236,7 +236,7 @@ describe('8.3.0 batch per directory (#105)', () => {
     const r = await run(['batch', '-g', 'pkgA pkgB', 'switch-release']);
     expect((r.children ?? []).map((c) => [c.cwd, c.argv])).toEqual([
       ['pkgA', ['switch', 'release/1.0.0']],
-      ['pkgB', ['switch', 'release/8.3.0']],
+      ['pkgB', ['switch', 'release/3.1.4']],
     ]);
     // The header shows the command before rendering.
     expect(r.stdout).toContain(

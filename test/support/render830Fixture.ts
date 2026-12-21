@@ -36,7 +36,7 @@ export const files = {
     name: 'fixture',
     private: true,
     type: 'module',
-    version: '8.3.0',
+    version: '3.1.4',
     n: 3,
     b: true,
     scripts: { 'build:watch': 'w' },
