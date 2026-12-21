@@ -260,7 +260,7 @@ describe('#96 extendGetDotenvConfig', () => {
       expect(extendGetDotenvConfig(base)).toStrictEqual(base);
     });
 
-    it('keeps top-level keys an override declares as undefined', () => {
+    it('keeps top-level keys only an override declares as undefined', () => {
       const overrides = {
         dynamic: undefined,
         requiredKeys: undefined,

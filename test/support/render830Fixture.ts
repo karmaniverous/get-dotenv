@@ -36,6 +36,8 @@ export const files = {
     name: 'fixture',
     private: true,
     type: 'module',
+    // Never the package's own version: test/baseline/normalize.ts rewrites
+    // that to <VERSION>.
     version: '3.1.4',
     n: 3,
     b: true,
