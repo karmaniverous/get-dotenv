@@ -106,6 +106,7 @@ describe('resolveScript', () => {
   });
 
   it('the whole input wins over a first-word match', () => {
+    // A table from code: a config refuses the spaced name (Decision 69).
     const table: ScriptsTable = {
       deploy: { cmd: 'deploy {{params.t}}', params: ['t'] },
       'deploy prod': 'deploy --prod',

@@ -170,7 +170,7 @@ describe('scripts tables', () => {
     const [, object] = json.properties.scripts.additionalProperties.anyOf;
     expect(object).toMatchObject({
       required: ['cmd'],
-      properties: { params: { type: 'array' } },
+      properties: { params: { type: 'array', uniqueItems: true } },
     });
     expect(object).not.toHaveProperty('additionalProperties');
   });
