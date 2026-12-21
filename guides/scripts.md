@@ -79,7 +79,7 @@ A key is any run of characters other than whitespace, `.`, `{` and `}`, so `{{pk
 
 **Everything else is left alone.** Any other `{{…}}` reaches the command as written: Go templates for docker, gh or kubectl (`docker inspect -f '{{.State.Status}}'`, `gh … --template '{{range .}}{{.title}}{{end}}'`), `{{json .}}`, and `{{pkg}}`, `{{env}}` or `{{params}}` with no key.
 
-**Escape.** `\{{` before a placeholder gives it literally, with the backslash removed: `getdotenv cmd echo '\{{env.API_URL}}'` prints `{{env.API_URL}}`. A backslash before any other `{{` is left alone. The escaped text must not hold a quote, backtick, `$`, `%`, `#` or backslash.
+**Escape.** `\{{` before a placeholder gives it literally, with the backslash removed: `getdotenv cmd echo '\{{env.API_URL}}'` prints `{{env.API_URL}}`. A backslash before any other `{{` is left alone. In a command run with a shell, the escaped text must not hold a quote, backtick, `$`, `%`, `#` or backslash.
 
 **Values.** A string goes in as is, and a number or boolean as its JSON text. An empty string is a value. These are render errors:
 
@@ -100,6 +100,8 @@ Each value is inserted so the shell reads it back as written, wherever it sits. 
 
 **Argv, or the shell off.** `batch` positionals, `aws` forwarding, and `cmd` positionals with the shell off are argv: each token is one argument, so the value goes in as is. With a shell, the token is then quoted for the shell as a whole. A string run with the shell off (a script with `"shell": false`, `--shell-off -c …`) is split into tokens first, and each token is then rendered the same way. A token that was only a placeholder and renders empty stays one empty argument.
 
+**Node `-e` with the shell off.** A typed `node -e <code>` keeps its code as one argument, with one layer of outer quotes removed, as in 8.2. The check runs before rendering: a placeholder's value goes in as is (`node -e {{env.CODE}}` passes `CODE` exactly), and a command whose program is itself a placeholder (`{{env.NODE_BIN}} -e …`) is not treated as an eval, so its code is split like any other string.
+
 **A string, with a shell.** A script's `cmd`, the `-c` value, `batch -c`, and `cmd` positionals with a shell (joined with spaces, as written) are strings. The renderer reads the string with the shell's own quoting rules and quotes each value for where it sits:
 
 | Shell                                 | Outside quotes                                                                                                   | Inside `'…'`                   | Inside `"…"`                                                 |
@@ -110,7 +112,7 @@ Each value is inserted so the shell reads it back as written, wherever it sits. 
 
 So `git commit -m "Release {{pkg.version}}"` gives the message `Release 8.3.0` on every shell, `{{pkg.version}}-rc` is one argument, and `{{params.tool}} --version` runs the tool on every shell.
 
-On Windows PowerShell 5.1 (`powershell.exe`, the default Windows shell), native commands re-quote their arguments by their own rules. So a word holding a placeholder is rebuilt from the argument it means and quoted again. Such a word must not use `$`, `@`, a comma, `<`, `>` or a backtick escape outside quotes, or `$` or a backtick inside `"…"`. Those are render errors that ask you to quote the word. `pwsh` has none of these limits.
+Each PowerShell limits what can share a word with a placeholder, and breaking a limit is a render error that asks you to quote the word. On `pwsh`, a word holding a placeholder outside quotes must not also hold a quote, a backtick, `$`, `@`, a comma, `<` or `>`. Windows PowerShell 5.1 (`powershell.exe`, the default Windows shell) re-quotes a native command's arguments by its own rules, so there a word holding a placeholder, quoted or not, is rebuilt from the argument it means and quoted again. Quotes in the word, and a `"` in a value, are then carried. Such a word must not use `$`, `@`, a comma, `<`, `>` or a backtick escape outside quotes, or `$` or a backtick inside `"…"`.
 
 ### Where a placeholder can't go
 
@@ -133,7 +135,7 @@ cannot render {{env.API_URL}} in command "echo `date` {{env.API_URL}}": it comes
   - any unquoted `#`;
   - the stop-parsing marker `--%`.
 - **`cmd.exe`:** a `%name%` or `%name:…%` that reaches into a value.
-- **Every shell:** a placeholder right after `$` or `$name`, where the shell would expand it together with the name.
+- **POSIX and PowerShell:** a placeholder right after `$` or `$name` (on PowerShell, inside `"…"`), where the shell would expand it together with the name. Outside quotes on PowerShell, the word rule above applies instead.
 
 Move the placeholder before that syntax, or into a command of its own (`echo "{{env.X}}" && echo "$(date)"` works).
 
@@ -172,10 +174,22 @@ For secrets, prefer `$VAR` (or `$env:VAR` on PowerShell), which the shell expand
 
 ## Nested getdotenv
 
-To leave a placeholder for an inner `getdotenv` to render against its own environment, escape it in the outer command. `\$FOO` defers `$FOO` the same way:
+A command can run another `getdotenv`, for example in a subfolder with its own `.env`. To have the inner call render a placeholder against its own environment, escape it in the outer command as `\{{env.FOO}}`. The outer call then passes `{{env.FOO}}` on for the inner one to render. In a config script, `$FOO` already reaches the shell untouched:
+
+```json
+{
+  "scripts": {
+    "inner-url": "cd inner && getdotenv -c 'echo inner=$API_URL \\{{env.API_URL}}'"
+  }
+}
+```
+
+`getdotenv inner-url` prints the inner `.env`'s `API_URL` twice. A `-c` value and `plugins.batch.scripts` are dotenv-expanded first, so there write `\$FOO` to defer `$FOO` to the inner call. Typed in bash inside double quotes, getdotenv must receive `\$` and `\{{`, which takes `\\\$` and `\\{{`:
 
 ```bash
-getdotenv -c "echo outer=\$API_URL; getdotenv -c 'echo inner=\\{{env.API_URL}}'"
+getdotenv -c "echo outer=\$API_URL; cd inner && getdotenv -c 'echo inner=\\\$API_URL \\{{env.API_URL}}'"
+# outer=https://outer.test
+# inner=https://inner.test https://inner.test
 ```
 
 ## For plugin authors

@@ -487,10 +487,11 @@ export const runPlugin = () => {
 Notes:
 
 - Commands typed at the CLI may be a script name (with its arguments, when it declares `params`) or a raw command. See [Scripts, params and placeholders](../scripts.md) for the lookup and render rules.
+- With a shell, this example renders typed positionals as argv, so `runCommand` quotes each one for the shell (as `batch` does). The shipped `cmd` instead joins them with spaces into one string first, so the shell reads them as written (`$HOME`, pipes). Join `commandParts` when you want `cmd`'s behaviour.
 - Prefer plugin‑scoped `plugins.<mount-path>.scripts` for clarity; fall back to root scripts when it’s helpful. Validate a plugin's own table with the exported `scriptsTableSchema` (see [Config](./config.md)).
 - Rarely, the object form `{ cmd, shell }` lets a single script request a different shell; it runs with the shell off when `shell` is omitted. A string script uses the root shell.
 - `pkg` here is the current directory's `package.json`. The shipped plugins read the nearest one at or above the run directory, and only when the command uses `{{pkg.…}}`.
-- With `verbatimArgs: true` and the shell off, the arguments a user typed keep any outer quotes. The shipped plugins strip one layer from each typed argument (`stripOne`) before rendering, which keeps the 8.2.1 behaviour for typed input.
+- With `verbatimArgs: true` and the shell off, the arguments a user typed keep any outer quotes. The shipped plugins strip matching outer quotes from each typed argument after the first, repeatedly (call `stripOne` until the argument stops changing), before rendering, as `runCommand` does without `verbatimArgs`. That keeps the 8.2.1 behaviour for typed input.
 - Usage and render errors name the script or placeholder, never a value; print the message and exit 1 with nothing run.
 
 See also:

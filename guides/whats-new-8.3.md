@@ -30,7 +30,7 @@ See [Scripts, params and placeholders](./scripts.md).
   Unknown keys in an object entry (a `description`, say) are still accepted and dropped.
 
 - **`plugins.batch.scripts` keep `params`.** Batch's own scripts now use the same schema as root scripts.
-- **Where a placeholder can't go.** In a command that uses a placeholder, a placeholder placed after shell syntax the renderer doesn't track is a render error, as are a few values a shell can't carry where they sit. Examples are a backtick substitution, a heredoc, a comment, or a `$`/`@` outside quotes on Windows PowerShell. Commands without placeholders are not affected. See [Where a placeholder can't go](./scripts.md#where-a-placeholder-cant-go).
+- **Where a placeholder can't go.** In a command that uses a placeholder, a placeholder placed after shell syntax the renderer doesn't track is a render error, as are a few values a shell can't carry where they sit. Examples are a backtick substitution, a heredoc, a comment, or a `$` or `@` beside a placeholder outside quotes on PowerShell. Commands without placeholders are not affected. See [Where a placeholder can't go](./scripts.md#where-a-placeholder-cant-go).
 
 ## Unchanged
 

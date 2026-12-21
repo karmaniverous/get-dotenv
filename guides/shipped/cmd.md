@@ -31,7 +31,7 @@ Positional tokens are used as the command payload. The plugin looks the command 
 - `stdio`: inherits by default; enable capture with `--capture` or `GETDOTENV_STDIO=pipe`
 - Shell resolution: uses the scripts table when present; object-form scripts `{ cmd, shell }` require an explicit `shell` (omission currently results in shell-off rather than inheriting the root shell)
 
-Shell-off note: when `--shell-off` is active and you run `node -e/--eval`, the runner preserves argv tokens (and normalizes one layer of outer quotes on the code argument) to avoid lossy re-tokenization across platforms.
+Shell-off note: when `--shell-off` is active and you run `node -e/--eval`, the runner preserves argv tokens (and normalizes one layer of outer quotes on the code argument) to avoid lossy re-tokenization across platforms. This check runs before placeholders are rendered: a placeholder's value in the code argument goes in as is, and a command whose program is a placeholder (`{{env.NODE_BIN}} -e …`) is not treated as an eval. See [Scripts, params and placeholders](../scripts.md#how-values-are-quoted).
 
 ## Parent alias
 

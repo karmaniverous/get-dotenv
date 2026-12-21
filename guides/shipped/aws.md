@@ -204,7 +204,7 @@ The forwarded tokens can use `{{pkg.…}}` and `{{env.…}}` (see [Scripts, para
 mycli aws -- s3 ls 's3://{{env.BUCKET}}/{{pkg.name}}/'
 ```
 
-`{{env.…}}` reads the environment as it was before the session: the session's own `AWS_*` values are never rendered into the command, while the AWS CLI still gets them. So `{{env.AWS_SECRET_ACCESS_KEY}}` renders the value from before the session (your shell's or the dotenv one), or fails with a render error when there was none. A render error exits 1 and runs nothing.
+`{{env.…}}` reads the environment as it was before the session: the session's own `AWS_*` values are never rendered into the command, while the AWS CLI still gets them. So `{{env.AWS_SECRET_ACCESS_KEY}}` renders the value from before the session (your shell's or the dotenv one), or fails with a render error when there was none. A render error exits 1 and the forwarded command doesn't run; the session, and any AWS CLI calls it needs, has already been set up by then.
 
 The plugin's own AWS CLI calls (`aws configure …`, `aws sso login`) are not rendered.
 
