@@ -124,6 +124,12 @@ describe('scripts tables', () => {
     ]);
   });
 
+  it('a table that is not an object gets the default message', () => {
+    expect(issues(scriptsTableSchema.safeParse('x'))).toEqual([
+      ': Invalid input: expected record, received string',
+    ]);
+  });
+
   it('rootOptionDefaults refuses a spaced script name', () => {
     expect(
       issues(
