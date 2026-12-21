@@ -314,6 +314,37 @@ describe('ensureAwsSession (#102)', () => {
     expect(exportCalls()).toHaveLength(2);
   });
 
+  it("refresh from an aws child keeps the invocation's aws flags", async () => {
+    let renewed: Awaited<ReturnType<typeof ensureAwsSession>>;
+    const child = () =>
+      definePlugin({
+        ns: 'sib',
+        setup(cli) {
+          cli.action(async () => {
+            renewed = await ensureAwsSession(cli, undefined, {
+              refresh: true,
+            });
+          });
+          return undefined;
+        },
+      });
+    probeAnswers[
+      'aws configure export-credentials --profile flagged --format process'
+    ] = CREDS;
+    await run(
+      ['aws', '--profile', 'flagged', 'sib'],
+      {
+        'getdotenv.config.json': JSON.stringify({
+          plugins: { aws: { profile: 'cfg' } },
+        }),
+      },
+      (p) => p.use(awsPlugin().use(child())),
+    );
+    expect(renewed?.context.profile).toBe('flagged');
+    const profiles = exportCalls().map((p) => p[p.indexOf('--profile') + 1]);
+    expect(profiles).toEqual(['flagged', 'flagged']);
+  });
+
   it("prefer 'profile': a profile-mode env; process.env keeps the session", async () => {
     probeAnswers[
       'aws configure export-credentials --profile dev --format process'

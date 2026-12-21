@@ -49,7 +49,9 @@ const writeEnv = (entries: ProcessEnv): void => {
  * replace expired role credentials) from the same inputs it was resolved
  * with, `refresh`'s values over them, starting from the environment as it
  * was before the session; the new session is applied and kept. Without a
- * known session, `refresh` changes nothing: `cfg` is used.
+ * known session, `refresh` changes nothing: `cfg` is used. While a refresh
+ * runs, `process.env` holds the pre-session values, and two overlapping
+ * refreshes of one invocation are not supported.
  *
  * @param ctx - The invocation's host context.
  * @param cfg - Plugin config with this invocation's `aws` flags applied.
