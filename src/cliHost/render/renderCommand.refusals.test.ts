@@ -144,6 +144,22 @@ describe('render refusals per shell', () => {
     ['pwsh', 'echo "$a_{{params.tool}}"', 'a $ or $name right before it'],
     ['pwsh', 'echo "$a?{{params.tool}}"', 'a $ or $name right before it'],
     ['/bin/bash', 'arr[{{params.tool}}]=1', 'after an array subscript'],
+    [
+      '/bin/bash',
+      '{{params.n}}[{{params.tool}}]=1',
+      'after an array subscript',
+    ],
+    [
+      '/bin/bash',
+      'x{{params.n}}[{{params.tool}}]=1',
+      'after an array subscript',
+    ],
+    [
+      '/bin/bash',
+      'case x in x)a[{{params.tool}}]=1;; esac',
+      'after an array subscript',
+    ],
+    ['/bin/bash', 'a[1\n+{{params.tool}}]=1', 'after an array subscript'],
     ['/bin/bash', 'a=([{{params.tool}}]=1)', 'after an array subscript'],
     [
       '/bin/bash',
@@ -189,6 +205,7 @@ describe('render refusals per shell', () => {
         pct: '-%',
         edit: '%PATH:a=',
         one: 'P',
+        n: 'foo',
         "x'": '1',
         'q"': '1',
       },

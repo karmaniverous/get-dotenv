@@ -6,10 +6,11 @@
  * doesn't track: backticks, `${…}` beyond a plain name, `$(…)` inside `"…"`,
  * arithmetic (`$((…))`, `$[…]`, `((…))`, `[[…]]`, an assignment's array
  * subscript), `$'…'`, heredocs, comments and a `\` before a carriage return.
- * Commands that evaluate their own arguments (`eval`, `let`, `declare`,
- * `read`, `unset`, `printf -v`, `test -v` with a `name[…]`) are the user's
- * responsibility: the renderer models the parser only. A `\` line continuation is read as the shell reads it: it
- * joins the lines. An escaped placeholder's text must not hold quoting
+ * Commands that evaluate their arguments (`eval`, `let`, `bash -c`, and
+ * `read`, `unset`, `printf -v`, `test -v`, `declare` or `local` given a
+ * `name[…]`) are the user's responsibility: the renderer models the parser
+ * only. A `\` line continuation is read as the shell reads it: it joins the
+ * lines. An escaped placeholder's text must not hold quoting
  * characters. Pure, no I/O.
  */
 import { quoteForShell } from '../shell';
@@ -60,6 +61,27 @@ const joinLines = (command: string) => {
   return text;
 };
 
+/**
+ * Whether the `[` at `i` follows a name that starts a word, a placeholder
+ * counting as part of the name.
+ *
+ * @param command - The command.
+ * @param i - The position of the `[`.
+ */
+const afterName = (command: string, i: number) => {
+  let j = i;
+  for (;;) {
+    if (/\w/.test(command.charAt(j - 1))) j -= 1;
+    else if (
+      command.startsWith('}}', j - 2) &&
+      command.lastIndexOf('{{', j - 3) >= 0
+    )
+      j = command.lastIndexOf('{{', j - 3);
+    else break;
+  }
+  return j === 0 || /[\s;&|()]/.test(command.charAt(j - 1));
+};
+
 // `${name}`, `${1}` or `${@}`: a braced parameter with nothing else inside.
 const SIMPLE_BRACE = /^\$\{(?:[A-Za-z_]\w*|\d+|[@*#?$!-])\}/;
 
@@ -70,11 +92,13 @@ const SIMPLE_BRACE = /^\$\{(?:[A-Za-z_]\w*|\d+|[@*#?$!-])\}/;
  * @param command - The command, with continuations joined.
  * @param i - A position outside `'…'` that no `\` escapes.
  * @param state - Whether `i` is bare or inside `"…"`.
+ * @param lastAssign - Where the command's last `]=` or `]+=` starts.
  */
 const unmodelled = (
   command: string,
   i: number,
   state: 'bare' | 'double',
+  lastAssign: number,
 ): string | undefined => {
   const c = command.charAt(i);
   const next = command.charAt(i + 1);
@@ -90,12 +114,9 @@ const unmodelled = (
   if (state === 'double') return two === '$(' ? 'a $(…) inside "…"' : undefined;
   if (two === '((') return 'a ((…)) command';
   if (two === '[[') return 'a [[…]] command';
-  // `name[…]=` and `([…]=` in an array literal: the subscript is arithmetic.
-  if (
-    c === '[' &&
-    /^\[[^\n]*\]\+?=/.test(command.slice(i)) &&
-    /(?:^|[\s;&|(])(?:[A-Za-z_]\w*)?$/.test(command.slice(0, i))
-  )
+  // `name[…]=` and `([…]=` in an array literal: the subscript, which may
+  // span lines, is arithmetic.
+  if (c === '[' && i < lastAssign && afterName(command, i))
     return 'an array subscript';
   if (two === "$'") return "a $'…' string";
   if (two === '<<') return 'a heredoc';
@@ -126,6 +147,7 @@ export const renderPosix = (
   // The first syntax met whose quoting isn't tracked.
   let after: string | undefined;
   const view = joinLines(command);
+  const lastAssign = Math.max(view.lastIndexOf(']='), view.lastIndexOf(']+='));
   // How many characters the continuations so far took out of `view`.
   let joinedOut = 0;
   for (let i = 0; i < command.length;) {
@@ -170,7 +192,8 @@ export const renderPosix = (
     }
     const c = command.charAt(i);
     dollar = state !== 'single' && (c === '$' || (dollar && /\w/.test(c)));
-    if (state !== 'single') after ??= unmodelled(view, i - joinedOut, state);
+    if (state !== 'single')
+      after ??= unmodelled(view, i - joinedOut, state, lastAssign);
     if (c === '\\' && state !== 'single') {
       out += command.slice(i, i + 2);
       i += 2;

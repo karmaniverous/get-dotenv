@@ -18,6 +18,9 @@ describe('string insertion per shell', () => {
     ['/bin/bash', 'echo {{params.e}}', "echo ''"],
     ['/bin/bash', 'ls f[0-9] {{params.tool}}', 'ls f[0-9] node'],
     ['/bin/bash', 'x --s=x[0]=1 {{params.tool}}', 'x --s=x[0]=1 node'],
+    // Decision 70: a builtin that reads a name[…] is the user's responsibility.
+    ['/bin/bash', 'unset a[{{params.tool}}]', 'unset a[node]'],
+    ['/bin/bash', 'read "a[{{params.tool}}]" <<< 1', 'read "a[node]" <<< 1'],
     ['/bin/bash', 'x \\\n  {{params.tool}}', 'x \\\n  node'],
     ['/bin/bash', 'x "a\\\n{{params.tool}}"', 'x "a\\\nnode"'],
     ['/bin/bash', "x '\\\n{{params.tool}}'", "x '\\\nnode'"],
