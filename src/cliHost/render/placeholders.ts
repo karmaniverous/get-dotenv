@@ -107,13 +107,17 @@ const child = (from: unknown, key: string): unknown =>
     ? (from as Record<string, unknown>)[key]
     : undefined;
 
-/** The env value of `key`, matched without regard to case on Windows. */
+/**
+ * The env value of `key`. On Windows the key matches without regard to case
+ * and, as in the child's environment, the last defined match wins.
+ */
 const envValue = (env: RenderData['env'], key: string): unknown => {
-  if (Object.hasOwn(env, key) || process.platform !== 'win32')
-    return child(env, key);
+  if (process.platform !== 'win32') return child(env, key);
   const lower = key.toLowerCase();
-  const found = Object.keys(env).find((k) => k.toLowerCase() === lower);
-  return found === undefined ? undefined : env[found];
+  return Object.keys(env)
+    .filter((k) => k.toLowerCase() === lower && env[k] !== undefined)
+    .map((k) => env[k])
+    .pop();
 };
 
 /**
@@ -123,6 +127,7 @@ const envValue = (env: RenderData['env'], key: string): unknown => {
 export class PlaceholderValues {
   private pkgRead = false;
   private pkg: Record<string, unknown> | undefined;
+  private pkgError: string | undefined;
 
   /**
    * @param command - The command as written (for error messages).
@@ -145,6 +150,8 @@ export class PlaceholderValues {
     let value: unknown;
     if (match.root === 'pkg') {
       const pkg = this.readPkg();
+      if (this.pkgError !== undefined)
+        throw this.error(match, `package.json can't be read: ${this.pkgError}`);
       if (pkg === undefined)
         throw this.error(match, 'there is no package.json');
       value = child(pkg, first);
@@ -172,7 +179,11 @@ export class PlaceholderValues {
   private readPkg(): Record<string, unknown> | undefined {
     if (!this.pkgRead) {
       const { pkg } = this.data;
-      this.pkg = typeof pkg === 'function' ? pkg() : pkg;
+      try {
+        this.pkg = typeof pkg === 'function' ? pkg() : pkg;
+      } catch (err) {
+        this.pkgError = (err as Error).message;
+      }
       this.pkgRead = true;
     }
     return this.pkg;

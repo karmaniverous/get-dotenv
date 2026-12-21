@@ -46,6 +46,31 @@ const inQuotes = (
 };
 
 /**
+ * The first value a `%name:…%` variable edit reaches into: cmd.exe expands
+ * the edit before it reads carets, so an edit that takes in any part of a
+ * value (or of the text around it) would change it.
+ *
+ * @param line - The rendered command.
+ * @param inserted - Where each value was written in `line`, and its placeholder.
+ */
+const editedValue = (
+  line: string,
+  inserted: { start: number; end: number; match: Match }[],
+): Match | undefined => {
+  const percents = [...line.matchAll(/%/g)].map((m) => m.index);
+  for (const [k, from] of percents.entries()) {
+    const to = percents[k + 1];
+    if (to === undefined) break;
+    const between = line.slice(from + 1, to);
+    const colon = between.indexOf(':');
+    if (colon < 0 || between.slice(0, colon).includes('^')) continue;
+    const hit = inserted.find((v) => v.start < to && v.end > from);
+    if (hit !== undefined) return hit.match;
+  }
+  return undefined;
+};
+
+/**
  * Render a `cmd.exe` command string.
  *
  * @param command - The command as written.
@@ -63,6 +88,7 @@ export const renderCmd = (
   let inWord = false;
   let commandWord = false;
   let wordStart = 0;
+  const inserted: { start: number; end: number; match: Match }[] = [];
   // Note content at `at`: it starts a word unless one is open. Returns
   // whether the word is in command position, and where it starts.
   const content = (at: number) => {
@@ -81,6 +107,7 @@ export const renderCmd = (
       const word = content(i);
       const end = i + match.text.length + (escaped ? 1 : 0);
       const after = command.charAt(end);
+      const start = out.length;
       if (escaped) out += match.text;
       else if (quoted)
         out += inQuotes(values, match, values.text(match), after === '"');
@@ -96,6 +123,7 @@ export const renderCmd = (
         const value = values.text(match);
         out += guarded(values, match, () => quoteForShell(value, shell));
       }
+      if (!escaped) inserted.push({ start, end: out.length, match });
       i = end;
       continue;
     }
@@ -113,5 +141,11 @@ export const renderCmd = (
     out += command.slice(i, i + step);
     i += step;
   }
+  const edited = editedValue(out, inserted);
+  if (edited !== undefined)
+    throw values.error(
+      edited,
+      'a %name:…% variable edit in the command would reach into its value',
+    );
   return out;
 };

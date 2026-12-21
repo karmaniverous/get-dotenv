@@ -1,7 +1,8 @@
 /**
  * Placeholder insertion in a POSIX shell command string (bash, sh, zsh, Git
  * Bash): tracks `\`, `'…'` and `"…"` so each value reads back literally
- * where it sits. Pure, no I/O.
+ * where it sits. A placeholder right after an unescaped `$` is a render
+ * error: the `$` would expand the value. Pure, no I/O.
  */
 import { quoteForShell } from '../shell';
 import {
@@ -33,15 +34,23 @@ export const renderPosix = (
 ): string => {
   let out = '';
   let state: State = 'bare';
+  // The text just written is a `$` that expands what follows.
+  let dollar = false;
   for (let i = 0; i < command.length;) {
     const escaped = escapedPlaceholderAt(command, i);
     if (escaped !== undefined) {
       out += escaped.text;
       i += escaped.text.length + 1;
+      dollar = false;
       continue;
     }
     const match = placeholderAt(command, i);
     if (match !== undefined) {
+      if (dollar)
+        throw values.error(
+          match,
+          'a $ right before it would expand the value; escape the $ or move it',
+        );
       const text = values.text(match);
       out +=
         state === 'bare'
@@ -53,6 +62,7 @@ export const renderPosix = (
       continue;
     }
     const c = command.charAt(i);
+    dollar = c === '$' && state !== 'single';
     if (c === '\\' && state !== 'single') {
       out += command.slice(i, i + 2);
       i += 2;

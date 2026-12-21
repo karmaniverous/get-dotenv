@@ -55,6 +55,8 @@ export const renderPowerShell = (
   let state: 'bare' | 'single' | 'double' = 'bare';
   let commandPosition = true;
   let word: Word | undefined;
+  // The text just written is a `$` inside "…" that expands what follows.
+  let dollar = false;
 
   const flush = () => {
     if (word === undefined) return;
@@ -66,13 +68,20 @@ export const renderPowerShell = (
       if (word.dynamic)
         throw values.error(
           first,
-          'on Windows PowerShell, the word that holds it must not use $, @, comma, < or > outside quotes, or $ or a backtick inside "…"',
+          'on Windows PowerShell, the word that holds it must not use $, @, comma, <, > or a backtick escape such as `n outside quotes, or $ or a backtick inside "…"',
         );
       out += word.command
         ? `& ${powerShellLiteral(word.meaning)}`
         : quoteForShell(word.meaning, shell);
-    } else if (placeholder === undefined) out += raw;
-    else if (unsafe)
+    } else if (placeholder === undefined) {
+      // A word's quotes don't stop PowerShell reading it as --%.
+      if (first !== undefined && word.meaning === '--%')
+        throw values.error(
+          first,
+          'PowerShell reads an argument --% as its stop-parsing marker, even quoted',
+        );
+      out += raw;
+    } else if (unsafe)
       throw values.error(
         placeholder,
         'on PowerShell, quote the word that holds it (the word has a quote, backtick, $, @, comma, < or >)',
@@ -81,6 +90,8 @@ export const renderPowerShell = (
       out += word.command
         ? `& ${powerShellLiteral(text)}`
         : quoteForShell(text, shell);
+    // An assignment's value is a pipeline: its first word is a command.
+    if (raw === '=') commandPosition = true;
     word = undefined;
   };
   const current = (): Word => {
@@ -117,14 +128,14 @@ export const renderPowerShell = (
         w.text += value;
         w.meaning += value;
       } else {
+        if (dollar)
+          throw values.error(
+            match,
+            'a $ right before it would expand the value; escape the $ or move it',
+          );
         const value = values.text(match);
         w.quotedPlaceholder ??= match;
         w.meaning += value;
-        if (value === '--%')
-          throw values.error(
-            match,
-            'PowerShell reads --% as its stop-parsing marker, even quoted',
-          );
         if (state === 'single')
           w.raw += value.replace(/['\u2018-\u201B]/g, '$&$&');
         else w.raw += value.replace(/[`$"\u201C-\u201E]/g, '`$&');
@@ -135,6 +146,7 @@ export const renderPowerShell = (
     if (state !== 'bare') {
       const w = current();
       const closing = state === 'single' ? SINGLE : DOUBLE;
+      dollar = state === 'double' && c === '$';
       if (state === 'double' && (c === '`' || c === '$')) w.dynamic = true;
       if (state === 'double' && c === '`') {
         w.raw += c + next;
@@ -154,6 +166,7 @@ export const renderPowerShell = (
 
     if (/\s/.test(c)) {
       flush();
+      if (c === '\n' || c === '\r') commandPosition = true;
       out += c;
       i += 1;
       continue;
@@ -171,6 +184,8 @@ export const renderPowerShell = (
     if (UNSAFE.test(c)) w.unsafe = true;
     if (/[$@,<>]/.test(c)) w.dynamic = true;
     if (c === '`') {
+      // `` `n ``, `` `t ``, `` `u{…} `` and the like are escape sequences.
+      if (/[0-9a-z]/i.test(next)) w.dynamic = true;
       w.raw += c + next;
       w.text += next;
       w.meaning += next;

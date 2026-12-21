@@ -58,4 +58,15 @@ describe('pkgReader', () => {
       expect(() => pkgReader(dir)()).toThrow('is not a JSON object');
     },
   );
+
+  it('throws the same error on every call when the file is not JSON', () => {
+    const read = pkgReader(write('broken/package.json', '{'));
+    expect(read).toThrow(/broken.package\.json: /);
+    expect(read).toThrow(/broken.package\.json: /);
+  });
+
+  it('reads a package.json that starts with a byte order mark', () => {
+    const dir = write('bom/package.json', '\uFEFF{"version":"1"}');
+    expect(pkgReader(dir)()).toEqual({ version: '1' });
+  });
 });

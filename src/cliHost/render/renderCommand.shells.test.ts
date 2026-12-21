@@ -24,12 +24,16 @@ const shells = [
   ...(hasPwsh ? ['pwsh'] : []),
 ];
 
-type Context = 'bare' | 'single' | 'double' | 'spliced';
+type Context =
+  'bare' | 'single' | 'double' | 'spliced' | 'curly single' | 'curly double';
 const template: Record<Context, string> = {
   bare: '{{params.v}}',
   single: "'{{params.v}}'",
   double: '"{{params.v}}"',
   spliced: 'pre{{params.v}}post',
+  // PowerShell takes curly quotes as its own quote characters.
+  'curly single': '\u2018{{params.v}}\u2019',
+  'curly double': '\u201C{{params.v}}\u201D',
 };
 const expected = (context: Context, v: string) =>
   context === 'spliced' ? `pre${v}post` : v;
@@ -47,16 +51,18 @@ const refused = (shell: string, context: Context, v: string): boolean => {
     if (quoted) return /["%\r\n]/.test(v);
     return /[\r\n]/.test(v);
   }
-  const inQuotes = context === 'single' || quoted;
+  const inQuotes = context !== 'bare' && context !== 'spliced';
   if ((kind === 'pwsh' || kind === 'powershell') && inQuotes && v === '--%')
     return true;
   return false;
 };
 
-const contexts = (shell: string): Context[] =>
-  shellKind(shell) === 'cmd'
-    ? ['bare', 'double', 'spliced']
-    : ['bare', 'single', 'double', 'spliced'];
+const contexts = (shell: string): Context[] => {
+  const kind = shellKind(shell);
+  if (kind === 'cmd') return ['bare', 'double', 'spliced'];
+  const posix: Context[] = ['bare', 'single', 'double', 'spliced'];
+  return kind === 'posix' ? posix : [...posix, 'curly single', 'curly double'];
+};
 
 const echo = async (shell: string, rendered: string) => {
   const { stdout, stderr, exitCode } = await runCommandResult(rendered, shell);

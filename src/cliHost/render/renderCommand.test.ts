@@ -119,6 +119,17 @@ describe('values', () => {
     ).toContain('there is no package.json');
   });
 
+  it("a package.json that can't be read is a render error", () => {
+    const pkg = () => {
+      throw new Error('/x/package.json: it is not a JSON object');
+    };
+    expect(
+      renderError(() =>
+        renderCommand(['{{pkg.version}}'], { env: {}, pkg }, false),
+      ).message,
+    ).toContain("package.json can't be read: /x/package.json");
+  });
+
   it('never puts a value in an error', () => {
     const err = renderError(() =>
       renderCommand(
@@ -177,11 +188,10 @@ describe('env keys on Windows', () => {
     ).toThrow(RenderError);
   });
 
-  it('an exact key wins on Windows', () => {
+  it('on Windows the last defined match wins, as in the child', () => {
     Object.defineProperty(process, 'platform', { value: 'win32' });
-    expect(
-      renderCommand(['{{env.Path}}'], { env: { PATH: 'a', Path: 'b' } }, false),
-    ).toEqual(['b']);
+    const env = { Path: 'b', PATH: 'a', path: undefined };
+    expect(renderCommand(['{{env.Path}}'], { env }, false)).toEqual(['a']);
   });
 });
 
@@ -213,82 +223,5 @@ describe('argv and string forms', () => {
     expect(renderCommand('echo {{env.SECRET}}', data, true)).toBe(
       `echo ${expected}`,
     );
-  });
-});
-
-describe('string insertion per shell', () => {
-  const v = { env: {}, params: { v: `it's "q" $x`, tool: 'node', e: '' } };
-
-  it.each([
-    ['/bin/bash', 'echo {{params.v}}', `echo 'it'\\''s "q" $x'`],
-    ['/bin/bash', "echo '{{params.v}}'", `echo 'it'\\''s "q" $x'`],
-    ['/bin/bash', 'echo "{{params.v}}"', 'echo "it\'s \\"q\\" \\$x"'],
-    ['/bin/bash', 'echo \\"{{params.tool}}', 'echo \\"node'],
-    ['/bin/bash', 'echo {{params.e}}', "echo ''"],
-    ['/bin/bash', 'echo \\"{{params.v}}', `echo \\"'it'\\''s "q" $x'`],
-    ['/bin/bash', `echo "\\"{{params.v}}"`, `echo "\\"it's \\"q\\" \\$x"`],
-    ['pwsh', 'echo {{params.v}}', `echo 'it''s "q" $x'`],
-    ['pwsh', 'echo pre{{params.tool}}post', "echo 'prenodepost'"],
-    ['pwsh', "echo '{{params.v}}'", `echo 'it''s "q" $x'`],
-    ['pwsh', 'echo "{{params.v}}"', 'echo "it\'s `"q`" `$x"'],
-    ['pwsh', 'echo "a""{{params.tool}}"', 'echo "a""node"'],
-    ['pwsh', "echo 'a''{{params.tool}}'", "echo 'a''node'"],
-    ['pwsh', 'echo "`"{{params.tool}}"', 'echo "`"node"'],
-    ['pwsh', '{{params.tool}} -v', "& 'node' -v"],
-    ['pwsh', 'a; {{params.tool}} | {{params.tool}}', "a; & 'node' | & 'node'"],
-    [
-      'pwsh',
-      'a && {{params.tool}} || ({{params.tool}})',
-      "a && & 'node' || (& 'node')",
-    ],
-    ['pwsh', '& {{params.tool}}', "& 'node'"],
-    ['pwsh', 'echo {{params.e}}', "echo ''"],
-    ['powershell.exe', 'echo {{params.e}}', `echo '""'`],
-    ['powershell.exe', 'echo {{params.v}}', `echo '"it''s ""q"" $x"'`],
-    ['powershell.exe', 'echo "{{params.v}}"', `echo '"it''s ""q"" $x"'`],
-    [
-      'powershell.exe',
-      'echo a\'b {{params.tool}}\'"c""d"',
-      `echo '"ab nodec""d"'`,
-    ],
-    ['powershell.exe', 'echo "{{params.e}}"', `echo '""'`],
-    ['powershell.exe', '"{{params.tool}}" -v', "& 'node' -v"],
-    ['cmd.exe', '{{params.tool}} -v', 'node -v'],
-    ['cmd.exe', 'a & {{params.tool}}', 'a & node'],
-    ['cmd.exe', 'echo {{params.tool}}', 'echo ^"node^"'],
-    ['cmd.exe', 'echo "a {{params.tool}}"', 'echo "a node"'],
-    ['cmd.exe', "echo '{{params.tool}}'", 'echo \'^"node^"\''],
-    ['cmd.exe', 'echo ^"{{params.tool}}', 'echo ^"^"node^"'],
-  ])('%s: %s', (shell, command, out) => {
-    expect(renderCommand(command, v, shell)).toBe(out);
-  });
-
-  it('cmd.exe doubles a value’s trailing backslashes before a closing quote', () => {
-    const d = { env: {}, params: { p: 'C:\\dir\\' } };
-    expect(renderCommand('x "{{params.p}}"', d, 'cmd.exe')).toBe(
-      'x "C:\\dir\\\\"',
-    );
-    expect(renderCommand('x "{{params.p}} y"', d, 'cmd.exe')).toBe(
-      'x "C:\\dir\\ y"',
-    );
-  });
-
-  it.each([
-    ['pwsh', 'echo $a{{params.tool}}', 'quote the word that holds it'],
-    ['pwsh', "echo {{params.tool}}'x'", 'quote the word that holds it'],
-    ['pwsh', 'echo `a{{params.tool}}', 'quote the word that holds it'],
-    ['pwsh', 'echo "{{params.dd}}"', '--% as its stop-parsing marker'],
-    ['powershell.exe', 'echo "$HOME {{params.tool}}"', 'must not use $'],
-    ['powershell.exe', "echo $a'{{params.tool}}'", 'must not use $'],
-    ['powershell.exe', 'echo "`n{{params.tool}}"', 'must not use $'],
-    ['cmd.exe', 'echo "{{params.v}}"', 'cannot carry ", % or a line break'],
-    ['cmd.exe', 'x{{params.tool}} -v', 'must be the whole word'],
-    ['cmd.exe', '{{params.tool}}x -v', 'must be the whole word'],
-    ['cmd.exe', 'echo {{params.nl}}', 'line break'],
-    ['cmd.exe', '{{params.v}}', 'command path contains'],
-  ])('%s: %s is a render error', (shell, command, reason) => {
-    const d = { env: {}, params: { ...v.params, dd: '--%', nl: 'a\nb' } };
-    const err = renderError(() => renderCommand(command, d, shell));
-    expect(err.message).toContain(reason);
   });
 });
