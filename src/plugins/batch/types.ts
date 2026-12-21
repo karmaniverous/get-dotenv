@@ -1,7 +1,7 @@
 import os from 'os';
 import { z } from 'zod';
 
-import type { ScriptsTable } from '@/src/cliHost';
+import { type ScriptsTable, scriptsTableSchema } from '@/src/cliHost';
 import type { Logger, ProcessEnv } from '@/src/core';
 
 /**
@@ -152,26 +152,13 @@ export interface BatchParentInvokerFlags {
 export interface BatchCmdSubcommandOptions {}
 
 /**
- * Zod schema for a single script entry (string or object).
- */
-export const ScriptSchema = z.union([
-  z.string(),
-  z.object({
-    /** Command string to execute. */
-    cmd: z.string(),
-    /** Optional shell override for this script entry. */
-    shell: z.union([z.string(), z.boolean()]).optional(),
-  }),
-]);
-
-/**
  * Zod schema for batch plugin configuration.
  */
 export const batchPluginConfigSchema = z.object({
   /** Maximum concurrent executions in parallel mode. */
   concurrency: z.number().int().positive().optional(),
   /** Optional scripts table scoped to the batch plugin. */
-  scripts: z.record(z.string(), ScriptSchema).optional(),
+  scripts: scriptsTableSchema.optional(),
   /** Optional default shell for batch execution (overridden by per-script shell when present). */
   shell: z.union([z.string(), z.boolean()]).optional(),
   /** Root path for discovery, relative to CWD (or package root when pkgCwd is true). */

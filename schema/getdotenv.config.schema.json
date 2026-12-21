@@ -111,9 +111,36 @@
         "scripts": {
           "type": "object",
           "propertyNames": {
-            "type": "string"
+            "type": "string",
+            "pattern": "^\\S+$"
           },
-          "additionalProperties": {}
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "cmd": {
+                    "type": "string"
+                  },
+                  "shell": {
+                    "type": ["string", "boolean"]
+                  },
+                  "params": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+                    },
+                    "uniqueItems": true
+                  }
+                },
+                "required": ["cmd"]
+              }
+            ]
+          }
         },
         "shell": {
           "type": ["boolean", "string"]
@@ -151,9 +178,36 @@
     "scripts": {
       "type": "object",
       "propertyNames": {
-        "type": "string"
+        "type": "string",
+        "pattern": "^\\S+$"
       },
-      "additionalProperties": {}
+      "additionalProperties": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "cmd": {
+                "type": "string"
+              },
+              "shell": {
+                "type": ["string", "boolean"]
+              },
+              "params": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+                },
+                "uniqueItems": true
+              }
+            },
+            "required": ["cmd"]
+          }
+        ]
+      }
     },
     "requiredKeys": {
       "type": "array",

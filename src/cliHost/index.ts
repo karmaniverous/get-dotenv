@@ -43,6 +43,11 @@ export {
   resolveCliOptions,
   type ResolveCliOptionsResult,
 } from './resolveCliOptions';
+export {
+  type ResolvedScript,
+  resolveScript,
+  ScriptUsageError,
+} from './resolveScript';
 export { buildSpawnEnv } from './spawnEnv';
 export type { ScriptsTable } from './types';
 export {
@@ -53,3 +58,10 @@ export {
   type RootOptionsShape,
   type ScriptDef,
 } from './types';
+export {
+  scriptDefSchema,
+  scriptParamNamePattern,
+  scriptParamsSchema,
+  scriptSchema,
+  scriptsTableSchema,
+} from '@/src/schema/scripts';

@@ -17,12 +17,21 @@ import { z } from 'zod';
 // The config schema is the loader's own (rootOptionDefaults rejects the
 // programmatic `dynamic` and `logger`), so the IDE schema can't drift from it.
 import { getDotenvConfigSchemaRaw } from '../src/schema/getDotenvConfig.js';
+import { scriptDefSchema, scriptParamsSchema } from '../src/schema/scripts.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '..');
 
 const jsonSchema = z.toJSONSchema(getDotenvConfigSchemaRaw, {
   target: 'draft-2020-12',
+  // A script object drops unknown keys rather than refusing them (8.3.0
+  // Design 2), so the IDE schema must not flag them either.
+  override: (ctx) => {
+    if (ctx.zodSchema === scriptDefSchema)
+      delete ctx.jsonSchema.additionalProperties;
+    // Mirrors the schema's duplicate-name check.
+    if (ctx.zodSchema === scriptParamsSchema) ctx.jsonSchema.uniqueItems = true;
+  },
 });
 
 // Augment with metadata

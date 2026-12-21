@@ -4,6 +4,7 @@ import type { Scripts } from '@/src/cliHost';
 import type { RootOptionsShape } from '@/src/cliHost';
 
 import { getDotenvCliOptionsSchemaRaw } from './getDotenvCliOptions';
+import { scriptsTableSchema } from './scripts';
 const visibilityMap = z.record(z.string(), z.boolean());
 
 /**
@@ -72,8 +73,8 @@ export const getDotenvConfigSchemaRaw = z.object({
   rootOptionDefaults: rootOptionDefaultsSchema.optional(),
   /** Help-time visibility map for root flags (false hides). */
   rootOptionVisibility: visibilityMap.optional(),
-  /** Scripts table used by cmd/batch resolution (validation intentionally permissive here). */
-  scripts: z.record(z.string(), z.unknown()).optional(),
+  /** Scripts table used by cmd/batch resolution (string or `{ cmd, shell?, params? }`). */
+  scripts: scriptsTableSchema.optional(),
   /** Keys required to be present in the final composed environment. */
   requiredKeys: z.array(z.string()).optional(),
   /** Validation schema (JS/TS only; JSON/YAML loader rejects). */
@@ -119,7 +120,8 @@ export type GetDotenvConfigResolved = {
   rootOptionVisibility?: Partial<Record<keyof RootOptionsShape, boolean>>;
   /**
    * Merged scripts table for resolving commands and shell behavior.
-   * Entries may be strings or objects with `cmd` and optional `shell`.
+   * Entries may be strings or objects with `cmd` and optional `shell` and
+   * `params`.
    */
   scripts?: Scripts;
   /**

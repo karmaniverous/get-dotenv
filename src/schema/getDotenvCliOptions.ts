@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { getDotenvOptionsSchemaRaw } from './getDotenvOptions';
+import { scriptsTableSchema } from './scripts';
 
 /**
  * Zod schemas for CLI-facing GetDotenv options (raw/resolved stubs).
@@ -43,8 +44,8 @@ export const getDotenvCliOptionsSchemaRaw = getDotenvOptionsSchemaRaw.extend({
   pathsDelimiter: z.string().optional(),
   /** Regex pattern used to split `paths` (takes precedence over delimiter). */
   pathsDelimiterPattern: z.string().optional(),
-  /** Scripts table in a permissive shape at parse time (validated elsewhere). */
-  scripts: z.record(z.string(), z.unknown()).optional(),
+  /** Scripts table (string or `{ cmd, shell?, params? }` entries). */
+  scripts: scriptsTableSchema.optional(),
   /** Shell selection (`false` for shell-off, string for explicit shell). */
   shell: z.union([z.boolean(), z.string()]).optional(),
   /** Extra variables expressed as a single delimited string of assignments. */
