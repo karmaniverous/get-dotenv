@@ -69,6 +69,12 @@ const withoutCredentials = ({
  */
 export interface EnsureAwsSessionOptions {
   /**
+   * Plugin config values that beat the `plugins.aws` config for the call
+   * that establishes the session (or refreshes it); ignored when the
+   * session is already established and `refresh` is not set.
+   */
+  overrides?: Partial<AwsPluginConfig>;
+  /**
    * Resolve the session again even when the invocation already has one,
    * then apply it and keep it as the invocation's session. Use it before
    * restarting a long-running child: exported role credentials expire.
@@ -102,8 +108,8 @@ export interface EnsureAwsSessionOptions {
  *   (for example `{ strategy: 'none' }` to resolve only the region).
  * - Establishes the session once per invocation: when the `aws` plugin's
  *   own hooks (or an earlier call) already established it, that session is
- *   returned and `overrides` are not applied, unless `options.refresh`.
- * - `options.prefer: 'profile'` returns a profile-mode `env` for children
+ *   returned and `overrides` are not applied, unless `refresh`.
+ * - `prefer: 'profile'` returns a profile-mode `env` for children
  *   that should refresh credentials themselves.
  * - Applies the session to `process.env` and `ctx.plugins.aws`, exactly as
  *   the `aws` command does.
@@ -119,9 +125,7 @@ export interface EnsureAwsSessionOptions {
  *
  * @param cli - Any command of the host (typically the caller's own mount or
  *   `thisCommand` of its action).
- * @param overrides - Plugin config values that beat the `plugins.aws`
- *   config for this call.
- * @param options - `refresh` and `prefer`; see
+ * @param options - `overrides`, `refresh` and `prefer`; see
  *   {@link EnsureAwsSessionOptions}.
  * @returns The session, or `undefined` when the host mounts no `aws` plugin
  *   or help is being rendered.
@@ -141,8 +145,7 @@ export interface EnsureAwsSessionOptions {
  */
 export async function ensureAwsSession(
   cli: CommandUnknownOpts,
-  overrides?: Partial<AwsPluginConfig>,
-  options: EnsureAwsSessionOptions = {},
+  { overrides, refresh, prefer }: EnsureAwsSessionOptions = {},
 ): Promise<EnsuredAwsSession | undefined> {
   const root = getRootCommand(cli);
   const plugin = mounted.get(root);
@@ -156,11 +159,11 @@ export async function ensureAwsSession(
   const context = await establishAwsSession(
     host.getCtx(),
     { ...plugin.readConfig(host), ...overrides },
-    options.refresh ? { ...overrides } : undefined,
+    refresh ? { ...overrides } : undefined,
   );
   // prefer 'profile': the same session, described by its profile only.
   const shape =
-    options.prefer === 'profile' && context.profile !== undefined
+    prefer === 'profile' && context.profile !== undefined
       ? withoutCredentials(context)
       : context;
   return { context, env: awsSessionEnv(shape, process.env) };

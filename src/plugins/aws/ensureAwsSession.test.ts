@@ -50,7 +50,7 @@ const sibling = (ns: string, overrides?: Partial<AwsPluginConfig>) =>
     ns,
     setup(cli) {
       cli.action(async () => {
-        const session = await ensureAwsSession(cli, overrides);
+        const session = await ensureAwsSession(cli, overrides && { overrides });
         seen = {
           session,
           env: {
@@ -242,7 +242,9 @@ describe('ensureAwsSession (#102)', () => {
           cli.action(async (_opts, thisCommand) => {
             calls = [
               await ensureAwsSession(thisCommand),
-              await ensureAwsSession(thisCommand, { profile: 'ignored' }),
+              await ensureAwsSession(thisCommand, {
+                overrides: { profile: 'ignored' },
+              }),
             ];
           });
           return undefined;
@@ -283,7 +285,7 @@ describe('ensureAwsSession (#102)', () => {
               SecretAccessKey: 'renewed-secret',
             });
             const cached = await ensureAwsSession(cli);
-            const renewed = await ensureAwsSession(cli, undefined, {
+            const renewed = await ensureAwsSession(cli, {
               refresh: true,
             });
             const after = await ensureAwsSession(cli);
@@ -321,7 +323,7 @@ describe('ensureAwsSession (#102)', () => {
         ns: 'sib',
         setup(cli) {
           cli.action(async () => {
-            renewed = await ensureAwsSession(cli, undefined, {
+            renewed = await ensureAwsSession(cli, {
               refresh: true,
             });
           });
@@ -356,7 +358,7 @@ describe('ensureAwsSession (#102)', () => {
         ns: 'sib',
         setup(cli) {
           cli.action(async () => {
-            got = await ensureAwsSession(cli, undefined, { prefer: 'profile' });
+            got = await ensureAwsSession(cli, { prefer: 'profile' });
             keyInProcess = process.env.AWS_ACCESS_KEY_ID;
           });
           return undefined;
@@ -390,7 +392,7 @@ describe('ensureAwsSession (#102)', () => {
         ns: 'sib',
         setup(cli) {
           cli.action(async () => {
-            got = await ensureAwsSession(cli, undefined, { prefer: 'profile' });
+            got = await ensureAwsSession(cli, { prefer: 'profile' });
           });
           return undefined;
         },
