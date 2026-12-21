@@ -334,6 +334,44 @@ describe('8.3.0 batch per directory (#105)', () => {
   });
 });
 
+describe('shell: true follows the root shell (D73)', () => {
+  // `$0` is the shell's own name: /bin/sh when the root shell reaches the
+  // entry, /bin/bash (the default) when it doesn't.
+  const withShellTrue = (extra: object) => ({
+    ...files,
+    'getdotenv.config.json': JSON.stringify({ ...config, ...extra }),
+  });
+
+  it.runIf(!isWin)(
+    "a script's shell: true, through cmd and batch",
+    async () => {
+      const f = withShellTrue({
+        scripts: {
+          ...config.scripts,
+          which: { cmd: 'node probe.mjs $0', shell: true },
+        },
+      });
+      for (const args of [
+        ['--shell', '/bin/sh', 'cmd', 'which'],
+        ['--shell', '/bin/sh', 'batch', '-g', 'pkgA', 'which'],
+      ])
+        expect(argvs(await run(args, { files: f }))).toEqual([['/bin/sh']]);
+      expect(argvs(await run(['cmd', 'which'], { files: f }))).toEqual([
+        ['/bin/bash'],
+      ]);
+    },
+  );
+
+  it.runIf(!isWin)("batch's plugin shell: true", async () => {
+    const f = withShellTrue({ plugins: { batch: { shell: true } } });
+    const r = await run(
+      ['--shell', '/bin/sh', 'batch', '-g', 'pkgA', '-c', 'node probe.mjs $0'],
+      { files: f },
+    );
+    expect(argvs(r)).toEqual([['/bin/sh']]);
+  });
+});
+
 describe('8.3.0 logs (#105)', () => {
   it.each(defaultShells)(
     '--debug shows the command before rendering; GETDOTENV_DEBUG shows it rendered ($name)',

@@ -12,6 +12,7 @@ vi.mock('./execShellCommandBatch', () => ({
 }));
 
 import { createCli } from '@/src/cli';
+import { osDefaultShell } from '@/src/cliHost/shell';
 
 import { batchPlugin } from './index';
 import type { BatchPluginOptions } from './types';
@@ -83,7 +84,8 @@ describe('runBatch', () => {
     expect(lastRequest()).toMatchObject({
       command: 'echo {{params.t}}',
       params: { t: 'bali' },
-      shell: true,
+      // shell: true follows the root shell, here the OS default (D73).
+      shell: osDefaultShell(),
     });
   });
 

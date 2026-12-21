@@ -30,6 +30,7 @@ See [Scripts, params and placeholders](./scripts.md).
 
   Unknown keys in an object entry (a `description`, say) are still accepted and dropped.
 
+- **`shell: true` in a script follows the root shell.** In a script entry or plugin config, `shell: true` now means the root shell when you name one (`--shell` or `rootOptionDefaults.shell`), not always the OS default. With no root choice nothing changes.
 - **The default Windows shell may change.** On a machine with pwsh on `PATH`, commands and scripts that use the default shell now run under pwsh, which must be 7.3 or later. A project that needs Windows PowerShell 5.1 can still choose it, for one machine or for Windows only; see [Choosing a PowerShell on Windows](./shell.md#choosing-a-powershell-on-windows). POSIX is unchanged.
 - **`plugins.batch.scripts` keep `params`.** Batch's own scripts now use the same schema as root scripts.
 - **Where a placeholder can't go.** In a command that uses a placeholder, a placeholder placed after shell syntax the renderer doesn't track is a render error, as are a few values a shell can't carry where they sit. Examples are a backtick substitution, a heredoc, a comment, or a `$` or `@` beside a placeholder outside quotes on PowerShell. Commands without placeholders are not affected. See [Where a placeholder can't go](./scripts.md#where-a-placeholder-cant-go).

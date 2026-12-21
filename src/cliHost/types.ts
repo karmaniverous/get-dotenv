@@ -119,8 +119,9 @@ export interface ScriptDef<TShell extends string | boolean = string | boolean> {
   /** The command string to execute. */
   cmd: string;
   /**
-   * Shell for this script: `false` for none, `true` for the OS default, or a
-   * shell path or name. When omitted, the script runs with the shell off.
+   * Shell for this script: `false` for none, `true` for the root shell (the
+   * OS default unless one is named), or a shell path or name. When omitted,
+   * the script runs with the shell off.
    */
   shell?: TShell | undefined;
   /**

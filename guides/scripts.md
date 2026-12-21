@@ -31,7 +31,7 @@ get-dotenv ships the mechanism, not the scripts: keep yours in your own `getdote
 A `scripts` table maps a name to a command. An entry is a string, or an object `{ cmd, shell?, params? }`:
 
 - `cmd`: the command.
-- `shell`: the shell to run it with: `false` for none, `true` for the OS default, or a shell path or name. An object entry without `shell` runs with the shell off. A string entry uses the root `--shell` setting.
+- `shell`: the shell to run it with: `false` for none, `true` for the root shell (the OS default unless one is named), or a shell path or name. An object entry without `shell` runs with the shell off. A string entry uses the root `--shell` setting.
 - `params`: the names of its positional arguments (see below).
 
 A script name is one word: a name that is empty or holds whitespace is refused when the config loads. So is an entry that is neither a string nor a valid object, for example `{ "cmd": 1 }` or a param name that is not an identifier. The error names the script. Unknown keys in an object entry (a `description`, say) are dropped, not refused.

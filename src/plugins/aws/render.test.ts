@@ -14,7 +14,12 @@ type Env = Record<string, string | undefined>;
 
 let probeAnswers: Record<string, string> = {};
 const probes: string[][] = [];
-const forwards: Array<{ argv: string[]; env: Env; verbatim: unknown }> = [];
+const forwards: Array<{
+  argv: string[];
+  env: Env;
+  verbatim: unknown;
+  shell: unknown;
+}> = [];
 
 vi.mock('../../cliHost/exec', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
@@ -31,10 +36,11 @@ vi.mock('../../cliHost/exec', async (importOriginal) => {
     },
     runCommand: (
       argv: string[],
-      _shell: unknown,
+      shell: unknown,
       opts: { env?: Env; verbatimArgs?: boolean },
     ) => {
       forwards.push({
+        shell,
         argv: [...argv],
         env: { ...(opts.env ?? {}) },
         verbatim: opts.verbatimArgs,
@@ -150,5 +156,20 @@ describe('preSessionEnv', () => {
     const out = preSessionEnv({ dotenv: {} } as never, env);
     expect(out).toEqual(env);
     expect(out).not.toBe(env);
+  });
+});
+
+describe('aws forward shell (D73)', () => {
+  it("an aws script's shell: true follows the root shell", async () => {
+    await runFixtureCli(
+      ['--shell', '/bin/sh', 'aws', 'x'],
+      {
+        'getdotenv.config.json': JSON.stringify({
+          scripts: { aws: { cmd: 'aws', shell: true } },
+        }),
+      },
+      { compose: (p) => p.use(awsPlugin()) },
+    );
+    expect(forwards[0]?.shell).toBe('/bin/sh');
   });
 });

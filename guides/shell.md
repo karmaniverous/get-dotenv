@@ -10,7 +10,7 @@ This page documents the root shell behavior controlled by the host’s global `-
 
 ## Resolution rules
 
-- `--shell` (or `shell: true`): use a normalized default shell. `shell: true` means this shell wherever it is set: the root, a script entry, plugin config, or a direct `runCommand(..., true)`.
+- `--shell` (or `shell: true`): use a normalized default shell. At the root and in a direct `runCommand(..., true)`, `shell: true` means this shell. In a script entry or plugin config, `true` means the root shell when one is named (`--shell <name>` or config), and this shell otherwise.
   - POSIX: `/bin/bash`
   - Windows: `pwsh.exe` (PowerShell 7) when it is on `PATH`, otherwise `powershell.exe` (Windows PowerShell 5.1). As the default, pwsh must be 7.3 or later. To choose one yourself, see [Choosing a PowerShell on Windows](#choosing-a-powershell-on-windows).
 - `--shell <string>`: use the provided shell (e.g., `/bin/zsh`)
@@ -21,15 +21,15 @@ This page documents the root shell behavior controlled by the host’s global `-
 
 The Windows default picks PowerShell 7 when it can find it. To choose for yourself, set the `shell` option to the PowerShell's name:
 
-| Value          | Shell                                                                    |
-| -------------- | ------------------------------------------------------------------------ |
-| `"pwsh"`       | PowerShell 7 (7.3 or later)                                              |
-| `"powershell"` | Windows PowerShell 5.1 (Windows only)                                    |
-| `true`         | the default: on Windows `pwsh` if found, else 5.1; `/bin/bash` elsewhere |
+| Value          | Shell                                                                                                                               |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `"pwsh"`       | PowerShell 7 (7.3 or later)                                                                                                         |
+| `"powershell"` | Windows PowerShell 5.1 (Windows only)                                                                                               |
+| `true`         | at the root, the default: on Windows `pwsh` if found, else 5.1; `/bin/bash` elsewhere. In a script or plugin config, the root shell |
 
 The `.exe` is optional, and a full path works too. Placeholders are quoted for the shell that runs the command, so a script renders correctly under either (see [Scripts, params and placeholders](./scripts.md)).
 
-The root choice covers typed commands and string scripts. A script entry or plugin config whose own `shell` is `true` keeps the default shown above (the built-in `git-status` is one), so name the shell in that entry if it must run under a particular PowerShell.
+The root choice covers typed commands, string scripts, and every script entry or plugin config whose own `shell` is `true`, the built-in `git-status` included. A script that names its own shell keeps it.
 
 A shell name applies on every platform, so `"powershell"` (or `"pwsh"` where pwsh isn't installed) in a committed config breaks the same commands on Linux and macOS. Set it where it fits:
 
