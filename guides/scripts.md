@@ -112,7 +112,7 @@ Each value is inserted so the shell reads it back as written, wherever it sits. 
 
 So `git commit -m "Release {{pkg.version}}"` gives the message `Release 8.3.0` on every shell, `{{pkg.version}}-rc` is one argument, and `{{params.tool}} --version` runs the tool on every shell.
 
-Each PowerShell limits what can share a word with a placeholder, and breaking a limit is a render error that asks you to quote the word. On `pwsh`, a word holding a placeholder outside quotes must not also hold a quote, a backtick, `$`, `@`, a comma, `<` or `>`. Windows PowerShell 5.1 (`powershell.exe`, the default Windows shell) re-quotes a native command's arguments by its own rules, so there a word holding a placeholder, quoted or not, is rebuilt from the argument it means and quoted again. Quotes in the word, and a `"` in a value, are then carried. Such a word must not use `$`, `@`, a comma, `<`, `>` or a backtick escape outside quotes, or `$` or a backtick inside `"…"`.
+Each PowerShell limits what can share a word with a placeholder, and breaking a limit is a render error. On `pwsh`, a word holding a placeholder outside quotes must not also hold a quote, a backtick, `$`, `@`, a comma, `<` or `>`, and the error asks you to quote the word. Windows PowerShell 5.1 (`powershell.exe`, the default Windows shell) re-quotes a native command's arguments by its own rules, so there a word holding a placeholder, quoted or not, is rebuilt from the argument it means and quoted again. A word there may hold quotes (read as quoting, as PowerShell would), and a value may hold `"`. Such a word must not use `$`, `@`, a comma, `<`, `>` or a backtick escape outside quotes, or `$` or a backtick inside `"…"`.
 
 ### Where a placeholder can't go
 
