@@ -6,30 +6,10 @@
  *
  * Merge order: defaultsDeep(base, override1, override2) → override2 wins.
  */
-import { isObject } from 'radash';
+import { mergeInto } from './mergeInto';
 
 /** @internal */
 type AnyRecord = Record<string, unknown>;
-
-/** @internal */
-const isPlainObject = (value: unknown): value is AnyRecord => {
-  return isObject(value) && !Array.isArray(value);
-};
-
-const mergeInto = (target: AnyRecord, source: AnyRecord): AnyRecord => {
-  for (const [key, sVal] of Object.entries(source)) {
-    if (sVal === undefined) continue; // do not overwrite with undefined
-    const tVal = target[key];
-    if (isPlainObject(tVal) && isPlainObject(sVal)) {
-      target[key] = mergeInto({ ...tVal }, sVal);
-    } else if (isPlainObject(sVal)) {
-      target[key] = mergeInto({}, sVal);
-    } else {
-      target[key] = sVal;
-    }
-  }
-  return target;
-};
 
 /**
  * Perform a deep defaults‑style merge across plain objects.
@@ -88,6 +68,9 @@ export function defaultsDeep<T extends object>(
 ): T {
   const result = layers
     .filter(Boolean)
-    .reduce<AnyRecord>((acc, layer) => mergeInto(acc, layer as AnyRecord), {});
+    .reduce<AnyRecord>(
+      (acc, layer) => mergeInto(acc, layer as AnyRecord, false),
+      {},
+    );
   return result as T;
 }
