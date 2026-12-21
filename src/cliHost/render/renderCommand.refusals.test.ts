@@ -144,6 +144,13 @@ describe('render refusals per shell', () => {
     ['pwsh', 'echo "$a_{{params.tool}}"', 'a $ or $name right before it'],
     ['pwsh', 'echo "$a?{{params.tool}}"', 'a $ or $name right before it'],
     ['/bin/bash', 'arr[{{params.tool}}]=1', 'after an array subscript'],
+    ['/bin/bash', 'true;a[{{params.tool}}]=1', 'after an array subscript'],
+    ['/bin/bash', 'true&&a[{{params.tool}}]=1', 'after an array subscript'],
+    ['/bin/bash', 'true|a[{{params.tool}}]=1', 'after an array subscript'],
+    ['/bin/bash', 'true\na[{{params.tool}}]=1', 'after an array subscript'],
+    ['/bin/bash', 'true\ta[{{params.tool}}]=1', 'after an array subscript'],
+    ['/bin/bash', 'a[{{params.tool}}]\\\n=1', 'after an array subscript'],
+    ['/bin/bash', 'echo ]=; a[{{params.tool}}]=1', 'after an array subscript'],
     [
       '/bin/bash',
       '{{params.n}}[{{params.tool}}]=1',

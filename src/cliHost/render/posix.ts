@@ -63,7 +63,9 @@ const joinLines = (command: string) => {
 
 /**
  * Whether the `[` at `i` follows a name that starts a word, a placeholder
- * counting as part of the name.
+ * counting as part of the name, or starts a word itself (an array literal's
+ * `[…]=`, or a `[` command, which is then over-refused when any `]=` follows
+ * in the command).
  *
  * @param command - The command.
  * @param i - The position of the `[`.
