@@ -85,4 +85,11 @@ describe('establishAwsSession refresh (#102)', () => {
     expect(process.env.AWS_PROFILE).toBe('first');
     expect(await establishAwsSession(ctx, {})).toEqual({ profile: 'first' });
   });
+
+  it('a failed first resolve rethrows and keeps no session', async () => {
+    const ctx = { dotenv: {} } as unknown as GetDotenvCliCtx;
+    contexts.push(new Error('boom'), { profile: 'later' });
+    await expect(establishAwsSession(ctx, {})).rejects.toThrow('boom');
+    expect(await establishAwsSession(ctx, {})).toEqual({ profile: 'later' });
+  });
 });
