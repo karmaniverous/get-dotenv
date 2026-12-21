@@ -70,6 +70,51 @@ describe('runBatch', () => {
     });
   });
 
+  it.each([
+    [['batch', 'deploy', 'bali']],
+    [['batch', '-c', 'deploy bali']],
+    [['batch', 'cmd', 'deploy', 'bali']],
+  ])('%j passes the script and its bound params (#105)', async (args) => {
+    await run(args, {
+      scripts: {
+        deploy: { cmd: 'echo {{params.t}}', params: ['t'], shell: true },
+      },
+    });
+    expect(lastRequest()).toMatchObject({
+      command: 'echo {{params.t}}',
+      params: { t: 'bali' },
+      shell: true,
+    });
+  });
+
+  it('a typed command passes no params (#105)', async () => {
+    await run(['batch', '-c', 'echo {{env.X}}']);
+    expect(lastRequest()).toMatchObject({
+      command: 'echo {{env.X}}',
+      params: {},
+    });
+  });
+
+  it('a script usage error fails the whole batch before any directory (#105)', async () => {
+    const errors: string[] = [];
+    const log = vi
+      .spyOn(console, 'error')
+      .mockImplementation((...a: unknown[]) => {
+        errors.push(a.map(String).join(' '));
+      });
+    try {
+      await run(['batch', 'deploy'], {
+        scripts: { deploy: { cmd: 'echo {{params.t}}', params: ['t'] } },
+      });
+    } finally {
+      log.mockRestore();
+    }
+    expect(execMock).not.toHaveBeenCalled();
+    expect(errors.join('\n')).toContain('Usage: deploy <t>');
+    expect(process.exitCode).toBe(1);
+    process.exitCode = undefined;
+  });
+
   it('passes the merged options bag, capture included', async () => {
     await run(['--capture', 'batch', 'echo', 'x']);
     expect(lastRequest().getDotenvCliOptions).toMatchObject({ capture: true });

@@ -1,16 +1,8 @@
-import { execa } from 'execa';
-
-import { tokenize } from '@/src/util';
-
-import { stripOne } from './invoke';
-import { joinForShell, osDefaultShell } from './shell';
-
-const dbg = (...args: unknown[]) => {
-  if (process.env.GETDOTENV_DEBUG) {
-    // Use stderr to avoid interfering with stdout assertions
-    console.error('[getdotenv:run]', ...args);
-  }
-};
+/**
+ * `runCommand` and `runCommandResult`: run a command with or without a
+ * shell, streaming or capturing its output. Spawns child processes.
+ */
+import { execNormalized } from './execCore';
 
 /**
  * Helper to decide whether to capture child stdio.
@@ -67,6 +59,14 @@ export interface RunCommandResultOptions {
    * Optional timeout (ms). Kills the child with SIGKILL on expiry.
    */
   timeoutMs?: number;
+  /**
+   * With the shell off, pass an argv array's arguments exactly as given.
+   * By default each argument loses matching outer quotes (`"x"` and `'x'`
+   * become `x`, repeatedly). Set it for argv that `renderCommand` produced,
+   * so a rendered value reaches the child unchanged. A command string, and
+   * any command run through a shell, is not affected.
+   */
+  verbatimArgs?: boolean;
 }
 
 /**
@@ -95,167 +95,14 @@ export interface RunCommandOptions {
    * to stdout and its stderr to stderr.
    */
   stdio?: 'inherit' | 'pipe';
-}
-
-interface ExecNormalizedOptions
-  extends RunCommandOptions, RunCommandResultOptions {}
-
-// Strip repeated symmetric outer quotes (single or double) until stable.
-// This is safe for argv arrays passed to execa (no quoting needed) and avoids
-// passing quote characters through to Node (e.g., for `node -e "<code>"`).
-// Handles stacked quotes from shells like PowerShell: """code""" -> code.
-
-const stripOuterQuotes = (s: string): string => {
-  let out = s;
-  // Stop as soon as the ends are asymmetric or no quotes remain.
-  for (let next = stripOne(out); next !== out; next = stripOne(out)) out = next;
-  return out;
-};
-
-/** An execution outcome; `failure` is set when the child never ran. */
-interface ExecOutcome extends RunCommandResult {
-  /** `Error: <message>` for a spawn failure, also appended to `stderr`. */
-  failure?: string;
-}
-
-/**
- * Extract exitCode/stdout/stderr from an execa result or error.
- *
- * An error with no exit code means the child never ran (missing command or
- * cwd, a timeout kill). It becomes exit code 127 for ENOENT and 1 otherwise,
- * with `Error: <message>` as the failure (#75), never NaN.
- */
-const pickResult = (r: unknown): ExecOutcome => {
-  const { exitCode, stdout, stderr, code, shortMessage, message } = r as {
-    exitCode?: unknown;
-    stdout?: unknown;
-    stderr?: unknown;
-    code?: unknown;
-    shortMessage?: unknown;
-    message?: unknown;
-  };
-  const out = typeof stdout === 'string' ? stdout : '';
-  const err = typeof stderr === 'string' ? stderr : '';
-  if (typeof exitCode === 'number') {
-    return { exitCode, stdout: out, stderr: err };
-  }
-  const reason =
-    typeof shortMessage === 'string'
-      ? shortMessage
-      : typeof message === 'string'
-        ? message
-        : 'the command could not be started';
-  const failure = `Error: ${reason}`;
-  return {
-    exitCode: code === 'ENOENT' ? 127 : 1,
-    stdout: out,
-    stderr: err ? `${err}\n${failure}` : failure,
-    failure,
-  };
-};
-
-// Convert NodeJS.ProcessEnv (string | undefined values) to the shape execa
-// expects (Readonly<Partial<Record<string, string>>>), dropping undefineds.
-// A given env stays given when nothing is left: `{}` is an empty env, not
-// "inherit process.env" (review 5916926264 #7).
-const sanitizeEnv = (
-  env?: NodeJS.ProcessEnv,
-): Readonly<Partial<Record<string, string>>> | undefined => {
-  if (!env) return undefined;
-  return Object.fromEntries(
-    Object.entries(env).filter(
-      (e): e is [string, string] => typeof e[1] === 'string',
-    ),
-  );
-};
-
-/** The outcome of a command with nothing to run. */
-const NOTHING_RUN: ExecOutcome = { exitCode: 0, stdout: '', stderr: '' };
-
-/**
- * Run one execa call and map its result, or its error, to an outcome.
- *
- * @param mode - `plain` or `shell`, for the debug line.
- * @param invoke - The execa call.
- */
-const runExeca = async (
-  mode: 'plain' | 'shell',
-  invoke: () => Promise<unknown>,
-): Promise<ExecOutcome> => {
-  try {
-    const ok = pickResult(await invoke());
-    dbg(`exit (${mode})`, { exitCode: ok.exitCode });
-    return ok;
-  } catch (e: unknown) {
-    const out = pickResult(e);
-    dbg(`exit:error (${mode})`, { exitCode: out.exitCode });
-    return out;
-  }
-};
-
-/**
- * A shell-off command as a file and its arguments: a string is tokenized, an
- * argv array keeps its tokens (outer quotes stripped from the arguments).
- */
-const plainArgv = (
-  command: string | readonly string[],
-): { file: string | undefined; args: string[] } => {
-  if (typeof command === 'string') {
-    const tokens = tokenize(command);
-    return { file: tokens[0], args: tokens.slice(1) };
-  }
-  return { file: command[0], args: command.slice(1).map(stripOuterQuotes) };
-};
-
-/**
- * Core executor that normalizes shell/plain forms and capture/inherit modes.
- * Returns captured buffers; callers may stream stdout when desired.
- */
-async function _execNormalized(
-  command: string | readonly string[],
-  shell: string | boolean | URL,
-  opts: ExecNormalizedOptions = {},
-): Promise<ExecOutcome> {
-  const envSan = sanitizeEnv(opts.env);
-  const stdio = opts.stdio ?? 'pipe';
-  const execaOptions = {
-    ...(opts.cwd !== undefined ? { cwd: opts.cwd } : {}),
-    // The supplied env is the child's complete env (#88): execa must not
-    // merge process.env back in, or an ambient key that differs only in case
-    // wins on Windows and a key removed from the env comes back.
-    ...(envSan !== undefined ? { env: envSan, extendEnv: false as const } : {}),
-    stdio,
-    ...(typeof opts.timeoutMs === 'number'
-      ? { timeout: opts.timeoutMs, killSignal: 'SIGKILL' as const }
-      : {}),
-  };
-
-  if (shell === false) {
-    const { file, args } = plainArgv(command);
-    if (!file) return { ...NOTHING_RUN };
-    dbg('exec (plain)', { file, args, stdio });
-    return runExeca('plain', () => execa(file, args, execaOptions));
-  }
-
-  // Shell path: `true` is the OS default shell (#51). An argv array is
-  // joined into one command string, each token quoted by that shell's rules
-  // so metacharacters (spaces, quotes, $, parentheses, ...) survive.
-  const shellResolved = shell === true ? osDefaultShell() : shell;
-  const commandStr: string =
-    typeof command === 'string'
-      ? command
-      : joinForShell(command, shellResolved);
-  dbg('exec (shell)', {
-    command: commandStr,
-    shell: typeof shellResolved === 'string' ? shellResolved : 'custom',
-    stdio,
-  });
-  // The shell gets the command string as is (#79): no re-splitting, so runs
-  // of spaces and backslash escapes reach it unchanged.
-  if (commandStr.trim() === '') return { ...NOTHING_RUN };
-  return runExeca('shell', () =>
-    execa(commandStr, { shell: shellResolved, ...execaOptions }),
-  );
+  /**
+   * With the shell off, pass an argv array's arguments exactly as given.
+   * By default each argument loses matching outer quotes (`"x"` and `'x'`
+   * become `x`, repeatedly). Set it for argv that `renderCommand` produced,
+   * so a rendered value reaches the child unchanged. A command string, and
+   * any command run through a shell, is not affected.
+   */
+  verbatimArgs?: boolean;
 }
 
 /**
@@ -305,6 +152,7 @@ export async function runCommandResult(
     cwd?: string | URL;
     env?: NodeJS.ProcessEnv;
     timeoutMs?: number;
+    verbatimArgs?: boolean;
   } = { stdio: 'pipe' };
   if (opts.cwd !== undefined) {
     coreOpts.cwd = opts.cwd;
@@ -315,8 +163,10 @@ export async function runCommandResult(
   if (opts.timeoutMs !== undefined) {
     coreOpts.timeoutMs = opts.timeoutMs;
   }
+  if (opts.verbatimArgs !== undefined)
+    coreOpts.verbatimArgs = opts.verbatimArgs;
 
-  const { exitCode, stdout, stderr } = await _execNormalized(
+  const { exitCode, stdout, stderr } = await execNormalized(
     command,
     shell,
     coreOpts,
@@ -389,7 +239,9 @@ export async function runCommand(
     callOpts.env = opts.env;
   }
   if (opts.stdio !== undefined) callOpts.stdio = opts.stdio;
-  const ok = await _execNormalized(command, shell, callOpts);
+  if (opts.verbatimArgs !== undefined)
+    callOpts.verbatimArgs = opts.verbatimArgs;
+  const ok = await execNormalized(command, shell, callOpts);
   if (opts.stdio === 'pipe') {
     // Re-emit the buffered output after the child exits: stdout to stdout,
     // stderr to stderr.

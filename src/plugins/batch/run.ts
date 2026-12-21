@@ -1,14 +1,17 @@
+/**
+ * The one runner for every `batch` form: reads the merged options, looks the
+ * command up (script or typed), and runs it in each matched directory with
+ * per-directory rendering. Spawns child processes and sets the exit code;
+ * with no command it exits the process with code 1.
+ */
 import type { CommandUnknownOpts } from '@commander-js/extra-typings';
 
 import {
   type GetDotenvCliOptions,
   type GetDotenvCliPublic,
-  maybePreserveNodeEvalArgv,
   readMergedOptions,
-  resolveCommand,
-  resolveShell,
-  type ScriptsTable,
 } from '@/src/cliHost';
+import { attempt, resolveRun } from '@/src/cliHost/commandRun';
 import { propagateExitCode } from '@/src/cliHost/exitCode';
 
 import type { BatchPlugin } from '.';
@@ -78,19 +81,30 @@ export const runBatch = async (
     return;
   }
 
-  const command =
+  // Positionals beat --command; a usage error fails the whole batch.
+  const input =
     positionals.length > 0
-      ? positionalCommand(positionals, scripts, shell)
+      ? positionals
       : typeof flags.command === 'string'
-        ? {
-            command: resolveCommand(scripts, flags.command),
-            shell: resolveShell(scripts, flags.command, shell),
-          }
+        ? flags.command
         : undefined;
-  if (command === undefined) {
+  if (input === undefined) {
     logger.error('No command provided. Use --command or --list.');
     process.exit(1);
   }
+  const found = attempt(() => resolveRun(scripts, input, shell));
+  if (!found.ok) {
+    logger.error(found.message);
+    propagateExitCode(1);
+    return;
+  }
+  const run = found.value;
+  // The command as written (argv stays argv); each directory renders it.
+  const command = {
+    command: typeof run.command === 'string' ? run.command : [...run.command],
+    params: run.params,
+    shell: run.shell,
+  };
   propagateExitCode(
     await execShellCommandBatch({
       ...base,
@@ -126,26 +140,4 @@ const batchSettings = (
         ? flags.rootPath
         : (cfg.rootPath ?? './'),
   };
-};
-
-/**
- * Positionals as the command. A script name runs its script; otherwise the
- * argv array is kept (no lossy re-tokenization), so each token is quoted for
- * the shell or passed as is with the shell off.
- */
-const positionalCommand = (
-  positionals: string[],
-  scripts: ScriptsTable | undefined,
-  shell: string | boolean,
-) => {
-  const input = positionals.join(' ');
-  const resolved = resolveCommand(scripts, input);
-  const shellSetting = resolveShell(scripts, input, shell);
-  const command: string | string[] =
-    resolved !== input
-      ? resolved
-      : shellSetting === false
-        ? maybePreserveNodeEvalArgv(positionals)
-        : positionals;
-  return { command, shell: shellSetting };
 };

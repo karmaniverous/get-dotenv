@@ -1,3 +1,8 @@
+/**
+ * Types and the Zod config schema for the batch plugin: factory options,
+ * glob and execution options, the parent's flags, and the default
+ * concurrency. No IO.
+ */
 import os from 'os';
 import { z } from 'zod';
 
@@ -68,6 +73,12 @@ export interface ExecShellCommandBatchOptions {
    * an array is treated as argv for shell‑off execution.
    */
   command?: string | string[];
+  /**
+   * A script's bound params, which its `{{params.…}}` placeholders read;
+   * `{}` (or absent) for a typed command. The command is rendered in each
+   * target directory, with that directory's `package.json` as `pkg`.
+   */
+  params?: Record<string, string>;
   /**
    * Maximum number of concurrent executions when {@link ExecShellCommandBatchOptions.parallel} is true.
    * Defaults to {@link defaultConcurrency}.
