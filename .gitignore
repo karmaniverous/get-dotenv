@@ -18,3 +18,4 @@ node_modules/
 .stan/system/facet.state.json
 .stan/dist/
 .commitmsg
+_nm_old/
