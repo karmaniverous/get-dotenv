@@ -1,15 +1,55 @@
 /**
  * #51: an argv array joined for a shell is quoted by that shell's rules.
+ * #111: the OS default shell.
  */
-import { describe, expect, it } from 'vitest';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 
 import { joinForShell, osDefaultShell, quoteForShell } from './shell';
 
+// #111: one PATH directory holding pwsh.exe and one without it.
+const root = mkdtempSync(path.join(tmpdir(), 'gdv-111-shell-'));
+const withPwsh = path.join(root, 'with');
+const withoutPwsh = path.join(root, 'without');
+mkdirSync(withPwsh);
+mkdirSync(withoutPwsh);
+writeFileSync(path.join(withPwsh, 'pwsh.exe'), '');
+
+const withPlatform = (platform: NodeJS.Platform, run: () => void): void => {
+  const original = process.platform;
+  Object.defineProperty(process, 'platform', { value: platform });
+  try {
+    run();
+  } finally {
+    Object.defineProperty(process, 'platform', { value: original });
+  }
+};
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+afterAll(() => {
+  rmSync(root, { recursive: true, force: true });
+});
+
 describe('quoteForShell / joinForShell (#51)', () => {
-  it('osDefaultShell is powershell.exe on Windows, /bin/bash elsewhere', () => {
-    expect(osDefaultShell()).toBe(
-      process.platform === 'win32' ? 'powershell.exe' : '/bin/bash',
-    );
+  it('osDefaultShell is /bin/bash off Windows', () => {
+    withPlatform('linux', () => {
+      vi.stubEnv('PATH', withPwsh);
+      expect(osDefaultShell()).toBe('/bin/bash');
+    });
+  });
+
+  it('osDefaultShell on Windows is pwsh.exe when on PATH, else powershell.exe (#111)', () => {
+    withPlatform('win32', () => {
+      vi.stubEnv('PATH', withPwsh);
+      expect(osDefaultShell()).toBe('pwsh.exe');
+      vi.stubEnv('PATH', withoutPwsh);
+      expect(osDefaultShell()).toBe('powershell.exe');
+    });
   });
 
   it('cmd.exe: argv escaping, then a caret before every metacharacter (review 5916926264 #2)', () => {

@@ -23,7 +23,7 @@ npx @karmaniverous/get-dotenv -c 'node -e "console.log(process.env.APP_SETTING ?
 Tips:
 
 - Diagnostics without altering runtime values: add `--trace [keys...]` and `--redact`. Set `GETDOTENV_STDIO=pipe` or pass `--capture` for CI‑friendly buffering.
-- Default shells are normalized: `/bin/bash` on POSIX and `powershell.exe` on Windows; see [Shell execution behavior](./shell.md).
+- Default shells are normalized: `/bin/bash` on POSIX; on Windows, `pwsh.exe` when it is on `PATH`, otherwise `powershell.exe`; see [Shell execution behavior](./shell.md).
 - See the [cmd plugin](./shipped/cmd.md) for more patterns and quoting guidance.
 
 ## 2) Load programmatically

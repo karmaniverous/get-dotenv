@@ -12,7 +12,7 @@ This page documents the root shell behavior controlled by the host’s global `-
 
 - `--shell` (or `shell: true`): use a normalized default shell. `shell: true` means this shell wherever it is set: the root, a script entry, plugin config, or a direct `runCommand(..., true)`.
   - POSIX: `/bin/bash`
-  - Windows: `powershell.exe`
+  - Windows: `pwsh.exe` (PowerShell 7) when it is on `PATH`, otherwise `powershell.exe` (Windows PowerShell 5.1). As the default, pwsh must be 7.3 or later. To keep 5.1 on a machine that has pwsh, set `shell: 'powershell.exe'`.
 - `--shell <string>`: use the provided shell (e.g., `/bin/zsh`)
 - `--shell-off` (or `shell: false`): execute without a shell (plain execa)
 - Scripts table overrides: when a script entry uses the object form `{ cmd, shell }`, the effective shell is `scripts[name].shell` (and when omitted, the script currently runs with shell OFF rather than inheriting the root shell).
@@ -77,7 +77,7 @@ Before it spawns, get-dotenv renders the `{{pkg.…}}`, `{{env.…}}` and `{{par
 
 ## Exit codes
 
-get-dotenv exits with the child's exit code on every execution path (`cmd`, the default command, the `-c` alias, the aws forward, batch) and exits non-zero on usage errors. A script given the wrong number of arguments, or a placeholder that can't be rendered, prints an error and exits 1 with nothing run (in `batch`, a render error fails only its directory). A child that can't be started (e.g. ENOENT with the shell off) prints `Error: <message>` and exits 127 (ENOENT) or 1. On Windows, execa runs a command name it can't resolve through `cmd.exe` (cross-spawn), which prints its own "is not recognized" message and exits 1. Under the default Windows shell, `powershell.exe -Command` reports any failure as 1, so the original code is lost there.
+get-dotenv exits with the child's exit code on every execution path (`cmd`, the default command, the `-c` alias, the aws forward, batch) and exits non-zero on usage errors. A script given the wrong number of arguments, or a placeholder that can't be rendered, prints an error and exits 1 with nothing run (in `batch`, a render error fails only its directory). A child that can't be started (e.g. ENOENT with the shell off) prints `Error: <message>` and exits 127 (ENOENT) or 1. On Windows, execa runs a command name it can't resolve through `cmd.exe` (cross-spawn), which prints its own "is not recognized" message and exits 1. Under the default Windows shell, `pwsh -Command` and `powershell.exe -Command` report any failure as 1, so the original code is lost there.
 
 ## Nested CLI behavior
 
@@ -111,7 +111,7 @@ Root and plugin flags display effective defaults derived from the same resolved 
 Examples (concise excerpts):
 
 ```text
-# getdotenv -h (on Linux; on Windows the default shell is powershell.exe)
+# getdotenv -h (on Linux; on Windows the default shell is pwsh.exe or powershell.exe)
   -p, --load-process        load variables to process.env ON (default) (anywhere: --getdotenv-load-process)
   -P, --load-process-off    load variables to process.env OFF (anywhere: --getdotenv-load-process-off)
   -L, --log-off             console log loaded variables OFF (default) (anywhere: --getdotenv-log-off)

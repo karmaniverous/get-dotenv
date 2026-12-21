@@ -7,9 +7,10 @@ import { describe, expect, it } from 'vitest';
 import { runFixtureCli, withParentBag } from '@/test/support/fixtureCli';
 
 import { resolveCliOptions } from './resolveCliOptions';
+import { osDefaultShell } from './shell';
 import type { RootOptionsShape } from './types';
 
-const osShell = process.platform === 'win32' ? 'powershell.exe' : '/bin/bash';
+const osShell = osDefaultShell();
 
 const shellOf = (
   raw: Record<string, unknown>,

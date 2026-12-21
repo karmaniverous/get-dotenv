@@ -121,7 +121,8 @@ export function runCommandResult(
  *
  * @param command - Command string (shell) or argv array (shell-off supported).
  * @param shell - Shell setting: false for plain execution, true for the OS
- *   default shell (`powershell.exe` on Windows, `/bin/bash` elsewhere), or a
+ *   default shell (`pwsh.exe` on Windows when it is on `PATH`, else
+ *   `powershell.exe`; `/bin/bash` elsewhere), or a
  *   shell path. An argv array is quoted for that shell.
  * @param opts - Execution options (cwd/env/timeout).
  * @returns A promise resolving to the captured result.
@@ -136,7 +137,8 @@ export function runCommandResult(
  *
  * @param command - Command string (shell) or argv array (shell-off supported).
  * @param shell - Shell setting: false for plain execution, true for the OS
- *   default shell (`powershell.exe` on Windows, `/bin/bash` elsewhere), or a
+ *   default shell (`pwsh.exe` on Windows when it is on `PATH`, else
+ *   `powershell.exe`; `/bin/bash` elsewhere), or a
  *   shell path. An argv array is quoted for that shell.
  * @param opts - Execution options (cwd/env/timeout).
  * @returns A promise resolving to the captured result.
@@ -184,7 +186,8 @@ const writeBuffered = (stream: NodeJS.WriteStream, text: string): void => {
  *
  * @param command - Command string (shell) or argv array (shell-off supported).
  * @param shell - Shell setting: false for plain execution, true for the OS
- *   default shell (`powershell.exe` on Windows, `/bin/bash` elsewhere), or a
+ *   default shell (`pwsh.exe` on Windows when it is on `PATH`, else
+ *   `powershell.exe`; `/bin/bash` elsewhere), or a
  *   shell path. An argv array is quoted for that shell.
  * @param opts - Execution options (cwd/env/stdio).
  * @returns A promise resolving to the process exit code. When the child
@@ -201,7 +204,8 @@ export function runCommand(
  *
  * @param command - Command string (shell) or argv array (shell-off supported).
  * @param shell - Shell setting: false for plain execution, true for the OS
- *   default shell (`powershell.exe` on Windows, `/bin/bash` elsewhere), or a
+ *   default shell (`pwsh.exe` on Windows when it is on `PATH`, else
+ *   `powershell.exe`; `/bin/bash` elsewhere), or a
  *   shell path. An argv array is quoted for that shell.
  * @param opts - Execution options (cwd/env/stdio).
  * @returns A promise resolving to the process exit code. When the child
@@ -218,7 +222,8 @@ export function runCommand(
  *
  * @param command - Command string (shell) or argv array (shell-off supported).
  * @param shell - Shell setting: false for plain execution, true for the OS
- *   default shell (`powershell.exe` on Windows, `/bin/bash` elsewhere), or a
+ *   default shell (`pwsh.exe` on Windows when it is on `PATH`, else
+ *   `powershell.exe`; `/bin/bash` elsewhere), or a
  *   shell path. An argv array is quoted for that shell.
  * @param opts - Execution options (cwd/env/stdio).
  * @returns A promise resolving to the process exit code. When the child

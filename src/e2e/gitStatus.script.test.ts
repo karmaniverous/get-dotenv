@@ -10,8 +10,9 @@ import { afterAll, describe, expect, it } from 'vitest';
 // tsconfig still resolve from its cwd; `git init` makes it its own repo.
 //
 // The built-in `git-status` script runs with `shell: true`, which is the OS
-// default shell (#51): powershell.exe on Windows, /bin/bash elsewhere. Its
-// command must work under both (#51 follow-up: PowerShell 5.1 has no `&&`).
+// default shell (#51, #111): pwsh.exe or powershell.exe on Windows, /bin/bash
+// elsewhere. Its command must work under each (#51 follow-up: PowerShell 5.1
+// has no `&&`).
 
 const repoRoot = path.resolve(import.meta.dirname, '..', '..');
 const cli = path.join(repoRoot, 'src', 'cli', 'getdotenv');

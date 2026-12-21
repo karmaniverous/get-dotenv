@@ -6,7 +6,8 @@
  *
  * Child mode: a real `getdotenv` process, so the exit code is the process's.
  * Most cases run with the shell off (`-S`): under the default Windows shell,
- * `powershell.exe -Command` reports any failure as 1 (spec 3.6.5).
+ * `pwsh -Command` and `powershell.exe -Command` report any failure as 1
+ * (spec 3.6.5).
  */
 import { describe, expect, it } from 'vitest';
 

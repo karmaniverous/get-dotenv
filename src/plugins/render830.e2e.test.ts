@@ -2,7 +2,8 @@
  * 8.3.0 Verification (#105): script arguments and `{{pkg/env/params}}`
  * placeholders through the shipped `getdotenv` host, with real children
  * (the baseline probe records each child's argv) and the platform's real
- * shells: bash on Linux, `powershell.exe` and `cmd.exe` on Windows.
+ * shells: bash on Linux; on Windows the default shell (`pwsh.exe` where it is
+ * installed, as on CI, else `powershell.exe`) and `cmd.exe`.
  */
 import { describe, expect, it } from 'vitest';
 
@@ -164,7 +165,7 @@ describe('8.3.0 placeholders (#105)', () => {
 
   it('a hostile value is one literal argument wherever it sits', async () => {
     const sites = isWin
-      ? // powershell.exe: outside quotes, spliced, inside '…'.
+      ? // PowerShell: outside quotes, spliced, inside '…'.
         "node probe.mjs {{env.HOSTILE}} pre{{env.HOSTILE}}post '{{env.HOSTILE}}'"
       : 'node probe.mjs {{env.HOSTILE}} pre{{env.HOSTILE}}post \'{{env.HOSTILE}}\' "{{env.HOSTILE}}"';
     const want = isWin
@@ -293,7 +294,7 @@ describe('8.3.0 logs (#105)', () => {
     );
     const out = `${r.stdout}\n${r.stderr}`;
     expect(out).toContain("'node probe.mjs {{env.APP}}'");
-    // powershell.exe quotes the rendered word: 'base'.
+    // PowerShell quotes the rendered word: 'base'.
     expect(out).toMatch(/command: .node probe\.mjs '?base'?./);
   });
 });

@@ -10,6 +10,7 @@ title: What's new in 8.3
 
 - **Script params.** A script can declare positional `params` and takes exactly that many arguments: `getdotenv deploy-preview bali`. A wrong count prints the script's usage and exits 1.
 - **Placeholders.** `{{pkg.…}}`, `{{env.…}}` and `{{params.…}}` are rendered in every command `cmd`, `batch` and the `aws` forward run, including scripts. Each value is quoted for the shell and its place in the command. Every other `{{…}}`, such as a Go template, is left alone.
+- **PowerShell 7 on Windows by default.** The default Windows shell (`shell: true`, or no shell set) is now `pwsh.exe` when it is on `PATH`, and `powershell.exe` otherwise. pwsh passes arguments as written, so placeholders there meet fewer limits than on Windows PowerShell 5.1. See [Shell execution behavior](./shell.md#resolution-rules).
 - **`pkg` per directory in `batch`.** Each target renders `{{pkg.…}}` from its own nearest `package.json`.
 - **Exports for plugin authors** (`@karmaniverous/get-dotenv/cliHost`):
   - `resolveScript` and `ScriptUsageError`;
@@ -29,6 +30,7 @@ See [Scripts, params and placeholders](./scripts.md).
 
   Unknown keys in an object entry (a `description`, say) are still accepted and dropped.
 
+- **The default Windows shell may change.** On a machine with pwsh on `PATH`, commands and scripts that use the default shell now run under pwsh, which must be 7.3 or later. A script written for Windows PowerShell 5.1 alone keeps it with `shell: 'powershell.exe'` (or `--shell powershell.exe`). POSIX is unchanged.
 - **`plugins.batch.scripts` keep `params`.** Batch's own scripts now use the same schema as root scripts.
 - **Where a placeholder can't go.** In a command that uses a placeholder, a placeholder placed after shell syntax the renderer doesn't track is a render error, as are a few values a shell can't carry where they sit. Examples are a backtick substitution, a heredoc, a comment, or a `$` or `@` beside a placeholder outside quotes on PowerShell. Commands without placeholders are not affected. See [Where a placeholder can't go](./scripts.md#where-a-placeholder-cant-go).
 
