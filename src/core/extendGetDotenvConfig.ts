@@ -7,7 +7,7 @@
 import type { util as zUtil } from 'zod';
 import { z } from 'zod';
 
-import { defaultsDeep } from '@/src/util';
+import { mergeInto } from '@/src/util/mergeInto';
 
 import type {
   AsProcessEnv,
@@ -107,14 +107,19 @@ export type MergedGetDotenvVars<
  *   new keys come after all base keys. |
  * | `requiredKeys` | Union, base order first, de-duplicated. |
  * | `plugins`, `rootOptionDefaults`, `rootOptionVisibility`, `scripts`,
- *   `vars`, `envVars` (plain objects) | Deep merge, override wins (the
- *   internal `defaultsDeep` semantics). |
+ *   `vars`, `envVars` (plain objects) | Deep merge, override wins. |
  * | Other arrays and scalars | Override replaces. |
+ *
+ * `undefined` values: a key present on either side with the value
+ * `undefined`, at any depth, is kept in the result. An `undefined` override
+ * never replaces or deletes a base value; a defined override replaces an
+ * `undefined` base value (#98).
  *
  * The override's `dynamic` functions are typed against the *merged*
  * schema's input, so they see both base and override variables. Calling
  * `extendGetDotenvConfig(base)` with no overrides returns an equivalent
- * config (a new object, structurally the same as `base`).
+ * config (a new object, structurally the same as `base`, `undefined`-valued
+ * keys included).
  *
  * @typeParam BaseVars - The base config's declared `Vars` (legacy, no-schema path).
  * @typeParam BaseEnv - The base config's declared `Env`.
@@ -221,7 +226,9 @@ export function extendGetDotenvConfig<
         ];
 
   // Everything else: deep merge, override wins (plain objects); arrays and
-  // scalars replace. `defaultsDeep` never mutates its inputs.
+  // scalars replace. Neither input is mutated. A key present with an
+  // undefined value on either side is kept (undefined never overwrites a
+  // value), so extending with no overrides is structurally the same (#98).
   const {
     schema: _baseSchemaOmit,
     dynamic: _baseDynamicOmit,
@@ -234,12 +241,14 @@ export function extendGetDotenvConfig<
     requiredKeys: _overrideRequiredKeysOmit,
     ...overrideRest
   } = overridesAny;
-  const merged = defaultsDeep<Record<string, unknown>>(baseRest, overrideRest);
+  const merged = mergeInto(mergeInto({}, baseRest, true), overrideRest, true);
 
-  if (mergedSchema !== undefined) merged['schema'] = mergedSchema;
-  if (mergedDynamic !== undefined) merged['dynamic'] = mergedDynamic;
-  if (mergedRequiredKeys !== undefined)
-    merged['requiredKeys'] = mergedRequiredKeys;
+  // A key either side declares is kept, even with an undefined value (#98).
+  const declares = (key: string) =>
+    Object.hasOwn(baseAny, key) || Object.hasOwn(overridesAny, key);
+  if (declares('schema')) merged['schema'] = mergedSchema;
+  if (declares('dynamic')) merged['dynamic'] = mergedDynamic;
+  if (declares('requiredKeys')) merged['requiredKeys'] = mergedRequiredKeys;
 
   return merged as Omit<
     GetDotenvConfig<

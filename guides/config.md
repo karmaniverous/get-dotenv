@@ -251,11 +251,18 @@ Merge semantics, by key:
 | `schema`                                                                                              | The base Zod object schema extended with the override's fields; the override wins on a clashing key (`z.input<Merged>` has the override's type for that field). Requires Zod object schemas (`z.object(...)`) when **both** sides declare a schema — the call throws at runtime otherwise. Either side alone (or neither) passes through unchanged. |
 | `dynamic`                                                                                             | Object spread: an overridden key keeps the base key's position, so values that depend on it are still computed after it (dynamic evaluation runs in key-insertion order); new keys come after all base keys.                                                                                                                                        |
 | `requiredKeys`                                                                                        | Union, base order first, de-duplicated.                                                                                                                                                                                                                                                                                                             |
-| `plugins`, `rootOptionDefaults`, `rootOptionVisibility`, `scripts`, `vars`, `envVars` (plain objects) | Deep merge, override wins (the same semantics as the library's internal `defaultsDeep`).                                                                                                                                                                                                                                                            |
+| `plugins`, `rootOptionDefaults`, `rootOptionVisibility`, `scripts`, `vars`, `envVars` (plain objects) | Deep merge, override wins.                                                                                                                                                                                                                                                                                                                          |
 | Other arrays and scalars                                                                              | Override replaces (for example, `rootOptionDefaults.redactPatterns` is replaced wholesale, not concatenated).                                                                                                                                                                                                                                       |
 
+A key that either side declares with the value `undefined` (for example, a
+value read from an unset `process.env` variable when the config module
+loads) is kept in the result, at any depth. An `undefined` override never
+replaces or deletes a base value; a defined override replaces an `undefined`
+base value.
+
 `extendGetDotenvConfig(base)` with no `overrides` returns a new, structurally
-equivalent config.
+equivalent config, `undefined`-valued keys included (it is `toStrictEqual`
+to `base`).
 
 ### Layered schema validation (behaviour change)
 
