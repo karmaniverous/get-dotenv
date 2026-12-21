@@ -2,13 +2,21 @@
  * #103: the shared script schema (root config, CLI options bag, batch plugin
  * scripts): `params` names, duplicates, and unknown keys dropped.
  */
-import { describe, expect, it } from 'vitest';
+import fs from 'node:fs';
 
+import { describe, expect, expectTypeOf, it } from 'vitest';
+import type { z } from 'zod';
+
+import type { ScriptDef } from '@/src/cliHost/types';
 import { batchPluginConfigSchema } from '@/src/plugins/batch/types';
 
 import { getDotenvCliOptionsSchemaRaw } from './getDotenvCliOptions';
 import { getDotenvConfigSchemaRaw } from './getDotenvConfig';
-import { scriptParamsSchema, scriptsTableSchema } from './scripts';
+import {
+  type scriptDefSchema,
+  scriptParamsSchema,
+  scriptsTableSchema,
+} from './scripts';
 
 const issues = (result: {
   success: boolean;
@@ -83,10 +91,38 @@ describe('scripts tables', () => {
     );
   });
 
-  it('still rejects an entry that is neither a string nor { cmd }', () => {
-    expect(scriptsTableSchema.safeParse({ a: 1 }).success).toBe(false);
-    expect(scriptsTableSchema.safeParse({ a: { shell: true } }).success).toBe(
-      false,
-    );
+  it.each([1, null, { shell: true }, { cmd: 'x', shell: 1 }])(
+    'refuses the entry %j, saying what a script is',
+    (entry) => {
+      const messages = issues(scriptsTableSchema.safeParse({ a: entry }));
+      expect(messages.length).toBeGreaterThan(0);
+      for (const m of messages) expect(m).toMatch(/^a(\.|:)/);
+    },
+  );
+
+  it('names the script shape for an entry that is not close to either form', () => {
+    expect(issues(scriptsTableSchema.safeParse({ a: 1 }))).toEqual([
+      'a: a script is a command string or an object { cmd, shell?, params? }',
+    ]);
+  });
+
+  it('ScriptDef matches the object schema', () => {
+    expectTypeOf<ScriptDef>().toEqualTypeOf<z.infer<typeof scriptDefSchema>>();
+  });
+
+  it('the generated JSON schema lets a script object carry other keys', () => {
+    const json = JSON.parse(
+      fs.readFileSync('schema/getdotenv.config.schema.json', 'utf-8'),
+    ) as {
+      properties: {
+        scripts: { additionalProperties: { anyOf: Record<string, unknown>[] } };
+      };
+    };
+    const [, object] = json.properties.scripts.additionalProperties.anyOf;
+    expect(object).toMatchObject({
+      required: ['cmd'],
+      properties: { params: { type: 'array' } },
+    });
+    expect(object).not.toHaveProperty('additionalProperties');
   });
 });

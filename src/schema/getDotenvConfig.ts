@@ -120,7 +120,8 @@ export type GetDotenvConfigResolved = {
   rootOptionVisibility?: Partial<Record<keyof RootOptionsShape, boolean>>;
   /**
    * Merged scripts table for resolving commands and shell behavior.
-   * Entries may be strings or objects with `cmd` and optional `shell`.
+   * Entries may be strings or objects with `cmd` and optional `shell` and
+   * `params`.
    */
   scripts?: Scripts;
   /**

@@ -106,7 +106,7 @@ export interface RootOptionsShape {
   /** Regex pattern for vars assignment operator (its first match splits). */
   varsAssignorPattern?: string;
 
-  // Scripts table (string or { cmd, shell })
+  // Scripts table (string or { cmd, shell?, params? })
   /** Table of named scripts for execution. */
   scripts?: ScriptsTable;
   // Logger is intentionally omitted here; it is not round-tripped into env.

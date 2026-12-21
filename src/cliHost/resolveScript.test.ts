@@ -103,6 +103,21 @@ describe('resolveScript', () => {
     expect(err.name).toBe('ScriptUsageError');
   });
 
+  it('the whole input wins over a first-word match', () => {
+    const table: ScriptsTable = {
+      deploy: { cmd: 'deploy {{params.t}}', params: ['t'] },
+      'deploy prod': 'deploy --prod',
+    };
+    expect(resolveScript(table, ['deploy', 'prod'])).toEqual({
+      script: 'deploy --prod',
+      params: {},
+    });
+    expect(resolveScript(table, ['deploy', 'dev'])).toEqual({
+      script: table.deploy,
+      params: { t: 'dev' },
+    });
+  });
+
   it('only own keys are scripts, for the first word too', () => {
     const inherited = Object.create({ deploy }) as ScriptsTable;
     expect(resolveScript(inherited, ['deploy', 'bali'])).toEqual({

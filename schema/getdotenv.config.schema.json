@@ -135,8 +135,7 @@
                     }
                   }
                 },
-                "required": ["cmd"],
-                "additionalProperties": false
+                "required": ["cmd"]
               }
             ]
           }
@@ -201,8 +200,7 @@
                 }
               }
             },
-            "required": ["cmd"],
-            "additionalProperties": false
+            "required": ["cmd"]
           }
         ]
       }

@@ -61,7 +61,9 @@ export const scriptDefSchema = z.object({
  *
  * @public
  */
-export const scriptSchema = z.union([z.string(), scriptDefSchema]);
+export const scriptSchema = z.union([z.string(), scriptDefSchema], {
+  error: 'a script is a command string or an object { cmd, shell?, params? }',
+});
 
 /**
  * A scripts table: script names mapped to {@link scriptSchema} entries. Use it
