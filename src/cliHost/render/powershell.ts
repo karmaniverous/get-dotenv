@@ -2,9 +2,11 @@
  * Placeholder insertion in a PowerShell command string (`powershell.exe`,
  * `pwsh`): a placeholder outside quotes makes its whole word one
  * single-quoted string (`& ` in command position); inside quotes the value
- * is escaped for the quotes. A placeholder after syntax it doesn't track
- * (`$(…)` inside `"…"`, `${…}` holding a quote or backtick, here-strings
- * and comments) is a render error. Pure, no I/O.
+ * is escaped for the quotes. A placeholder right after `$` or `$name` in
+ * `"…"` is a render error, and so is one after syntax it doesn't track:
+ * `$(…)` inside `"…"`, `${…}` holding a quote or backtick, here-strings, any
+ * unquoted `#` and the stop-parsing marker `--%`. An escaped placeholder's
+ * text must not hold quoting characters. Pure, no I/O.
  */
 import { powerShellLiteral, quoteForShell } from '../shell';
 import {
@@ -195,7 +197,8 @@ export const renderPowerShell = (
       const w = current();
       const closing = state === 'single' ? SINGLE : DOUBLE;
       dollar =
-        state === 'double' && (c === '$' || (dollar && /[\w:?]/.test(c)));
+        state === 'double' &&
+        (c === '$' || (dollar && /[\p{L}\p{Nd}_:?]/u.test(c)));
       if (state === 'double') after ??= unmodelled(command, i, state);
       if (state === 'double' && (c === '`' || c === '$')) w.dynamic = true;
       if (state === 'double' && c === '`') {
@@ -214,6 +217,14 @@ export const renderPowerShell = (
       continue;
     }
 
+    // A backtick before a line break continues the line: whitespace.
+    if (c === '`' && (next === '\n' || next === '\r')) {
+      flush();
+      const n = next === '\r' && command.charAt(i + 2) === '\n' ? 3 : 2;
+      out += command.slice(i, i + n);
+      i += n;
+      continue;
+    }
     if (/\s/.test(c)) {
       flush();
       if (c === '\n' || c === '\r') commandPosition = true;

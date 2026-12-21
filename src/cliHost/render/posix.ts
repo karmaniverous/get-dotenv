@@ -1,10 +1,12 @@
 /**
  * Placeholder insertion in a POSIX shell command string (bash, sh, zsh, Git
  * Bash): tracks `\`, `'…'` and `"…"` so each value reads back literally
- * where it sits. A placeholder right after an unescaped `$` is a render
- * error: the `$` would expand the value. So is one after syntax it doesn't
- * track: backticks, `${…}` beyond a plain name, `$(…)` inside `"…"`,
- * `$'…'`, heredocs and comments. Pure, no I/O.
+ * where it sits. A placeholder right after an unescaped `$` or `$name` is a
+ * render error: the shell would expand the value. So is one after syntax it
+ * doesn't track: backticks, `${…}` beyond a plain name, `$(…)` inside `"…"`,
+ * arithmetic (`$((…))`, `$[…]`, `((…))`, `[[…]]`, an array subscript),
+ * `$'…'`, heredocs, comments and `\` line continuations. An escaped
+ * placeholder's text must not hold quoting characters. Pure, no I/O.
  */
 import { quoteForShell } from '../shell';
 import {
@@ -41,6 +43,10 @@ const unmodelled = (
   const c = command.charAt(i);
   const next = command.charAt(i + 1);
   const two = c + next;
+  // The shell drops `\` and the line break before it reads the line, which
+  // can join text the scanner reads apart.
+  if (c === '\\' && (next === '\n' || next === '\r'))
+    return 'a \\ line continuation';
   if (c === '`') return 'a backtick command substitution';
   if (c === '$' && next === '{' && !SIMPLE_BRACE.test(command.slice(i)))
     return 'a ${…} expansion';
@@ -50,6 +56,13 @@ const unmodelled = (
   if (state === 'double') return two === '$(' ? 'a $(…) inside "…"' : undefined;
   if (two === '((') return 'a ((…)) command';
   if (two === '[[') return 'a [[…]] command';
+  // `name[…]=` and `([…]=` in an array literal: the subscript is arithmetic.
+  if (
+    c === '[' &&
+    /^\[[^\n]*\]\+?=/.test(command.slice(i)) &&
+    /(?:^|[\s;&|(])(?:[A-Za-z_]\w*)?$/.test(command.slice(0, i))
+  )
+    return 'an array subscript';
   if (two === "$'") return "a $'…' string";
   if (two === '<<') return 'a heredoc';
   if (c === '#' && (i === 0 || /[\s;&|()<>]/.test(command.charAt(i - 1))))
