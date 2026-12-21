@@ -10,6 +10,7 @@ import { resolveCliOptions } from './resolveCliOptions';
 import { osDefaultShell } from './shell';
 import type { RootOptionsShape } from './types';
 
+// The default itself (each platform and PATH) is pinned in shell.test.ts.
 const osShell = osDefaultShell();
 
 const shellOf = (

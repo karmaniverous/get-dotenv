@@ -22,6 +22,12 @@ interface CaseBase {
   files?: Record<string, string | null>;
   /** Extra ambient environment for the case. */
   env?: Record<string, string>;
+  /**
+   * On Windows, drop each `PATH` directory holding `pwsh.exe`, so the default
+   * shell is `powershell.exe` even where pwsh is installed (D72). The 7.0.11
+   * win32 records were taken under it, so the baseline test sets this.
+   */
+  windowsPowerShell?: boolean;
   /** Files whose content is recorded after the run. */
   readFiles?: string[];
   /** Record the directory tree after the run. */
