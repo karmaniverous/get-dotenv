@@ -78,7 +78,7 @@ export const scriptsTableSchema = z.record(
   {
     error: (issue) =>
       issue.code === 'invalid_key'
-        ? 'a script name is one word, with no spaces'
+        ? `script name ${JSON.stringify(issue.input)}: a script name is one word, with no spaces`
         : undefined,
   },
 );

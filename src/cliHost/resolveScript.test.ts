@@ -16,6 +16,8 @@ const tag = {
   cmd: 'git tag {{params.name}} {{params.ref}}',
   params: ['name', 'ref'],
 };
+// `resolveScript` takes any table. 'git status' can only come from code: a
+// config's scripts table refuses a spaced name (Decision 69).
 const scripts: ScriptsTable = {
   hello: 'echo hello',
   tsc: { cmd: 'tsc -p .', shell: false },

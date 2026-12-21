@@ -100,14 +100,41 @@ describe('scripts tables', () => {
     },
   );
 
-  it.each(['deploy prod', 'tab\tname', 'trailing ', ''])(
-    'refuses the script name %j: a name is one word',
-    (name) => {
-      expect(
-        issues(scriptsTableSchema.safeParse({ [name]: 'x', ok: 'y' })),
-      ).toEqual([`${name}: a script name is one word, with no spaces`]);
-    },
-  );
+  const loadSites = [
+    ['root config', getDotenvConfigSchemaRaw, 'scripts.'],
+    ['CLI options bag', getDotenvCliOptionsSchemaRaw, 'scripts.'],
+    ['batch plugin config', batchPluginConfigSchema, 'scripts.'],
+  ] as const;
+
+  it.each(
+    ['deploy prod', 'tab\tname', 'trailing ', '', 'a\u00A0b', 'a\u3000b'].map(
+      (name) => [name] as const,
+    ),
+  )('refuses the script name %j, quoting it', (name) => {
+    expect(
+      issues(scriptsTableSchema.safeParse({ [name]: 'x', ok: 'y' })),
+    ).toEqual([
+      `${name}: script name ${JSON.stringify(name)}: a script name is one word, with no spaces`,
+    ]);
+  });
+
+  it.each(loadSites)('the %s refuses a spaced script name', (_, schema, at) => {
+    expect(issues(schema.safeParse({ scripts: { 'a b': 'x' } }))).toEqual([
+      `${at}a b: script name "a b": a script name is one word, with no spaces`,
+    ]);
+  });
+
+  it('rootOptionDefaults refuses a spaced script name', () => {
+    expect(
+      issues(
+        getDotenvConfigSchemaRaw.safeParse({
+          rootOptionDefaults: { scripts: { 'a b': 'x' } },
+        }),
+      ),
+    ).toEqual([
+      'rootOptionDefaults.scripts.a b: script name "a b": a script name is one word, with no spaces',
+    ]);
+  });
 
   it('the generated JSON schema refuses a script name with spaces', () => {
     const json = JSON.parse(
