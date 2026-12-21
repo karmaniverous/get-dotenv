@@ -30,6 +30,7 @@ const scripts = {
     cmd: 'git push -f origin HEAD:refs/heads/preview/{{params.target}}',
     params: ['target'],
   },
+  'eval-off': { cmd: 'node -e "console.log(""q"")"', shell: false },
   'show-off': {
     cmd: 'node args.js {{params.a}}',
     shell: false,
@@ -115,6 +116,16 @@ describe('cmd renders placeholders (#105)', () => {
     });
   });
 
+  it('joins typed positionals as written for a shell (Decision 60)', async () => {
+    await run(['cmd', 'echo', 'x  y', '&&', 'echo', 'z']);
+    expect(lastSpawn()).toEqual({ command: 'echo x  y && echo z' });
+  });
+
+  it('keeps a typed positional with spaces as one argument with the shell off', async () => {
+    await run(['-S', 'cmd', 'node', 'args.js', 'x  y']);
+    expect(lastSpawn()).toEqual({ file: 'node', args: ['args.js', 'x  y'] });
+  });
+
   it('leaves Go templates alone', async () => {
     await run(['-c', "docker inspect -f '{{.State.Status}}' {{pkg}} x"]);
     expect(lastSpawn()).toEqual({
@@ -152,6 +163,14 @@ describe('cmd renders placeholders (#105)', () => {
     expect(lastSpawn()).toEqual({
       file: 'node',
       args: ['-e', 'console.log(""a; echo b"")'],
+    });
+  });
+
+  it('a shell-off script is tokenized as before, never as a Node eval', async () => {
+    await run(['eval-off']);
+    expect(lastSpawn()).toEqual({
+      file: 'node',
+      args: ['-e', 'console.log("q")'],
     });
   });
 

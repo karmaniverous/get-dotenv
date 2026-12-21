@@ -2,14 +2,15 @@
  * The command a `cmd`, `batch` or `aws` invocation runs: `resolveRun` looks
  * it up (a script with its bound params, or the typed command) with its
  * effective shell, and `renderForSpawn` renders its placeholders for
- * `runCommand` with `verbatimArgs`. Pure apart from what `data.pkg` reads.
+ * `runCommand` with `verbatimArgs`; `attempt` turns their usage and render
+ * errors into a message to log. Pure apart from what `data.pkg` reads.
  */
 import { fileURLToPath } from 'node:url';
 
 import { stripOuterQuotes } from './execCore';
-import type { RenderData } from './render/placeholders';
+import { type RenderData, RenderError } from './render/placeholders';
 import { renderCommand } from './render/renderCommand';
-import { resolveScript } from './resolveScript';
+import { resolveScript, ScriptUsageError } from './resolveScript';
 import type { ScriptsTable } from './types';
 
 /** A command to render and run. */
@@ -90,4 +91,25 @@ export const renderForSpawn = (
       ? command.map((token, i) => (i === 0 ? token : stripOuterQuotes(token)))
       : command;
   return renderCommand(written, data, effective);
+};
+
+/** What {@link attempt} got: the value, or a usage or render error's message. */
+export type Attempt<T> =
+  { ok: true; value: T } | { ok: false; message: string };
+
+/**
+ * Run `fn`, turning a `ScriptUsageError` or `RenderError` into its message
+ * (which names the command and the script's usage or the placeholder, never
+ * a value). Any other error is thrown.
+ *
+ * @param fn - `resolveRun` or a render, for example.
+ */
+export const attempt = <T>(fn: () => T): Attempt<T> => {
+  try {
+    return { ok: true, value: fn() };
+  } catch (e) {
+    if (e instanceof ScriptUsageError || e instanceof RenderError)
+      return { ok: false, message: e.message };
+    throw e;
+  }
 };

@@ -8,7 +8,7 @@ import { packageDirectory } from 'package-directory';
 import path from 'path';
 
 import { buildSpawnEnv, composeNestedEnv } from '@/src/cliHost';
-import { renderForSpawn } from '@/src/cliHost/commandRun';
+import { attempt, renderForSpawn } from '@/src/cliHost/commandRun';
 import { shouldCapture } from '@/src/cliHost/exec';
 import { pkgReader } from '@/src/cliHost/render/pkg';
 
@@ -165,10 +165,12 @@ export const execShellCommandBatch = async ({
   );
   const run: DirectoryRun = {
     render: (cwd) =>
-      renderForSpawn(
-        validCommand,
-        { pkg: pkgReader(cwd), env, params: params ?? {} },
-        shell,
+      attempt(() =>
+        renderForSpawn(
+          validCommand,
+          { pkg: pkgReader(cwd), env, params: params ?? {} },
+          shell,
+        ),
       ),
     shell,
     env,

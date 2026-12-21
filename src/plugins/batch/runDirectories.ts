@@ -6,7 +6,8 @@
  * processes.
  */
 import type { buildSpawnEnv } from '@/src/cliHost';
-import { RenderError, runCommand, runCommandResult } from '@/src/cliHost';
+import { runCommand, runCommandResult } from '@/src/cliHost';
+import type { Attempt } from '@/src/cliHost/commandRun';
 
 import type { ExecShellCommandBatchOptions } from './types';
 
@@ -30,11 +31,9 @@ export type BatchLogger = ExecShellCommandBatchOptions['logger'];
 export interface DirectoryRun {
   /**
    * The command rendered for a run directory, for `runCommand` with
-   * `verbatimArgs`.
-   *
-   * @throws `RenderError` when it can't be rendered there.
+   * `verbatimArgs`, or why it can't be rendered there.
    */
-  render: (cwd: string) => string | string[];
+  render: (cwd: string) => Attempt<string | string[]>;
   shell: ExecShellCommandBatchOptions['shell'];
   env: ReturnType<typeof buildSpawnEnv>;
   headerCommand: string;
@@ -58,6 +57,41 @@ const logDirectoryHeader = (
 /** Write captured output, ending it with a newline. */
 const writeCaptured = (stream: NodeJS.WriteStream, text: string): void => {
   if (text) stream.write(text + (text.endsWith('\n') ? '' : '\n'));
+};
+
+/**
+ * Render and run the command in one directory, buffering its output. A
+ * render error or a command that can't be run is a failure with exit code 1.
+ */
+const runIn = async (
+  run: DirectoryRun,
+  dirPath: string,
+): Promise<ParallelResult> => {
+  const rendered = run.render(dirPath);
+  if (!rendered.ok)
+    return {
+      dirPath,
+      exitCode: 1,
+      stdout: '',
+      stderr: '',
+      renderError: rendered.message,
+    };
+  try {
+    const res = await runCommandResult(rendered.value, run.shell, {
+      cwd: dirPath,
+      env: run.env,
+      verbatimArgs: true,
+    });
+    return { dirPath, ...res };
+  } catch (err) {
+    return {
+      dirPath,
+      exitCode: 1,
+      stdout: '',
+      stderr: String(err),
+      error: err,
+    };
+  }
 };
 
 /**
@@ -87,39 +121,9 @@ const runPool = async (
         const dirPath = paths[idx] as string;
         active++;
 
-        Promise.resolve()
-          .then(() =>
-            runCommandResult(run.render(dirPath), run.shell, {
-              cwd: dirPath,
-              env: run.env,
-              verbatimArgs: true,
-            }),
-          )
-          .then((res) => {
-            results[idx] = {
-              dirPath,
-              exitCode: res.exitCode,
-              stdout: res.stdout,
-              stderr: res.stderr,
-            };
-          })
-          .catch((err: unknown) => {
-            results[idx] =
-              err instanceof RenderError
-                ? {
-                    dirPath,
-                    exitCode: 1,
-                    stdout: '',
-                    stderr: '',
-                    renderError: err.message,
-                  }
-                : {
-                    dirPath,
-                    exitCode: 1,
-                    stdout: '',
-                    stderr: String(err),
-                    error: err,
-                  };
+        void runIn(run, dirPath)
+          .then((result) => {
+            results[idx] = result;
           })
           .finally(() => {
             active--;
@@ -194,19 +198,20 @@ export const runSequential = async (
   for (const p of paths) {
     logDirectoryHeader(logger, p, run.headerCommand);
 
-    let exitCode: number;
-    try {
-      exitCode = await runCommand(run.render(p), run.shell, {
-        cwd: p,
-        env: run.env,
-        stdio: capture ? 'pipe' : 'inherit',
-        verbatimArgs: true,
-      });
-    } catch (error) {
-      if (error instanceof RenderError) logger.error(error.message);
-      else if (!run.ignoreErrors) throw error;
-      exitCode = 1;
-    }
+    const rendered = run.render(p);
+    let exitCode = 1;
+    if (!rendered.ok) logger.error(rendered.message);
+    else
+      try {
+        exitCode = await runCommand(rendered.value, run.shell, {
+          cwd: p,
+          env: run.env,
+          stdio: capture ? 'pipe' : 'inherit',
+          verbatimArgs: true,
+        });
+      } catch (error) {
+        if (!run.ignoreErrors) throw error;
+      }
     if (exitCode !== 0 && !run.ignoreErrors) {
       logger.error('');
       logger.error(`${p} failed (exit code ${String(exitCode)}); stopping.`);

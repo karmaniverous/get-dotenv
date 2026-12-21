@@ -11,11 +11,10 @@ import {
   type GetDotenvCliOptions,
   type GetDotenvCliPublic,
   maybePreserveNodeEvalArgv,
-  RenderError,
   runCommand,
-  ScriptUsageError,
 } from '@/src/cliHost';
 import {
+  attempt,
   type CommandRun,
   renderForSpawn,
   resolveRun,
@@ -61,14 +60,12 @@ export async function runCmdWithContext(
   const dotenv = cli.getCtx().dotenv;
 
   // Look up the command: a script with its arguments, or the typed command.
-  let run: CommandRun;
-  try {
-    run = resolveRun(scriptsCfg, command, shellPref);
-  } catch (e) {
-    if (!(e instanceof ScriptUsageError)) throw e;
-    logger.error(e.message);
+  const found = attempt(() => resolveRun(scriptsCfg, command, shellPref));
+  if (!found.ok) {
+    logger.error(found.message);
     return 1;
   }
+  let run = found.value;
   // Typed positionals with a shell are one command string (Decision 60).
   if (run.typed && run.shell !== false && typeof run.command !== 'string')
     run = { ...run, command: writtenCommand(run.command) };
@@ -104,26 +101,21 @@ export async function runCmdWithContext(
   const captureFlag = shouldCapture(capture);
   const env = buildSpawnEnv(process.env, childOverlay);
 
-  let commandArg: string | string[];
-  try {
-    commandArg = renderForSpawn(
+  const rendered = attempt(() =>
+    renderForSpawn(
       nodeEvalForm(run),
-      {
-        pkg: pkgReader(process.cwd()),
-        env,
-        params: run.params,
-      },
+      { pkg: pkgReader(process.cwd()), env, params: run.params },
       run.shell,
-    );
-  } catch (e) {
-    if (!(e instanceof RenderError)) throw e;
-    logger.error(e.message);
+    ),
+  );
+  if (!rendered.ok) {
+    logger.error(rendered.message);
     return 1;
   }
 
   let exit: number;
   try {
-    exit = await runCommand(commandArg, run.shell, {
+    exit = await runCommand(rendered.value, run.shell, {
       env,
       stdio: captureFlag ? 'pipe' : 'inherit',
       verbatimArgs: true,

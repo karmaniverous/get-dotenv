@@ -1,8 +1,14 @@
+import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
-import { renderForSpawn, resolveRun, writtenCommand } from './commandRun';
+import {
+  attempt,
+  renderForSpawn,
+  resolveRun,
+  writtenCommand,
+} from './commandRun';
 
 const scripts = {
   plain: 'echo plain',
@@ -68,7 +74,37 @@ describe('renderForSpawn (#105)', () => {
   });
 
   it('reads a URL shell as its file path', () => {
-    const shell = pathToFileURL('/bin/bash');
-    expect(renderForSpawn('echo {{env.V}}', data, shell)).toBe(`echo '"v"'`);
+    // A cmd.exe path: the OS default shell would quote the value otherwise.
+    const shell = pathToFileURL(path.resolve('cmd.exe'));
+    expect(renderForSpawn('echo {{env.V}}', data, shell)).toBe(
+      String.raw`echo ^"\^"v\^"^"`,
+    );
+  });
+});
+
+describe('attempt (#105)', () => {
+  it('returns the value', () => {
+    expect(attempt(() => 1)).toEqual({ ok: true, value: 1 });
+  });
+
+  it('turns a usage or render error into its message', () => {
+    expect(attempt(() => resolveRun(scripts, 'greet', false))).toEqual({
+      ok: false,
+      message: expect.stringContaining('Usage: greet <who>') as string,
+    });
+    expect(
+      attempt(() => renderForSpawn('echo {{env.NOPE}}', { env: {} }, false)),
+    ).toEqual({
+      ok: false,
+      message: expect.stringContaining('cannot render {{env.NOPE}}') as string,
+    });
+  });
+
+  it('throws any other error', () => {
+    expect(() =>
+      attempt(() => {
+        throw new Error('boom');
+      }),
+    ).toThrow('boom');
   });
 });

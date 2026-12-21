@@ -3,11 +3,10 @@ import {
   composeNestedEnv,
   type GetDotenvCliPublic,
   readMergedOptions,
-  RenderError,
   resolveShell,
   runCommand,
 } from '@/src/cliHost';
-import { renderForSpawn } from '@/src/cliHost/commandRun';
+import { attempt, renderForSpawn } from '@/src/cliHost/commandRun';
 import { shouldCapture } from '@/src/cliHost/exec';
 import { propagateExitCode } from '@/src/cliHost/exitCode';
 import { pkgReader } from '@/src/cliHost/render/pkg';
@@ -57,24 +56,23 @@ export function attachAwsDefaultAction(
     if (args.length > 0) {
       const shellSetting = resolveShell(bag.scripts, 'aws', bag.shell);
       const overlay = composeNestedEnv(bag, ctx.dotenv);
-      let argv: string | string[];
-      try {
-        argv = renderForSpawn(
+      const argv = attempt(() =>
+        renderForSpawn(
           ['aws', ...args],
           {
             pkg: pkgReader(process.cwd()),
             env: buildSpawnEnv(preSessionEnv(ctx, process.env), overlay),
           },
           shellSetting,
-        );
-      } catch (e) {
-        if (!(e instanceof RenderError)) throw e;
-        bag.logger.error(e.message);
+        ),
+      );
+      if (!argv.ok) {
+        bag.logger.error(argv.message);
         propagateExitCode(1);
         if (!underTests) process.exit(1);
         return;
       }
-      const exit = await runCommand(argv, shellSetting, {
+      const exit = await runCommand(argv.value, shellSetting, {
         // The session's AWS_* entries go over the dotenv overlay, so its
         // region and credentials win and the two credential sources stay
         // exclusive (#56).

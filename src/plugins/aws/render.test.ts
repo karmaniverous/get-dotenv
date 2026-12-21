@@ -98,6 +98,12 @@ describe('aws forward renders placeholders (#105)', () => {
     ]);
   });
 
+  it('renders dotenv values that reach only the overlay', async () => {
+    // -P: the dotenv values are not loaded into process.env.
+    await run(['-P', 'aws', 'x', '{{env.BUCKET}}'], 'BUCKET=only-dotenv\n');
+    expect(forwards[0]?.argv).toEqual(['aws', 'x', 'only-dotenv']);
+  });
+
   it('renders the pre-session secret; the child gets the session credentials', async () => {
     await run(
       ['aws', 'x', '{{env.AWS_SECRET_ACCESS_KEY}}'],

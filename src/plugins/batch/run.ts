@@ -4,9 +4,8 @@ import {
   type GetDotenvCliOptions,
   type GetDotenvCliPublic,
   readMergedOptions,
-  ScriptUsageError,
 } from '@/src/cliHost';
-import { type CommandRun, resolveRun } from '@/src/cliHost/commandRun';
+import { attempt, resolveRun } from '@/src/cliHost/commandRun';
 import { propagateExitCode } from '@/src/cliHost/exitCode';
 
 import type { BatchPlugin } from '.';
@@ -87,15 +86,13 @@ export const runBatch = async (
     logger.error('No command provided. Use --command or --list.');
     process.exit(1);
   }
-  let run: CommandRun;
-  try {
-    run = resolveRun(scripts, input, shell);
-  } catch (e) {
-    if (!(e instanceof ScriptUsageError)) throw e;
-    logger.error(e.message);
+  const found = attempt(() => resolveRun(scripts, input, shell));
+  if (!found.ok) {
+    logger.error(found.message);
     propagateExitCode(1);
     return;
   }
+  const run = found.value;
   // The command as written (argv stays argv); each directory renders it.
   const command = {
     command: typeof run.command === 'string' ? run.command : [...run.command],
