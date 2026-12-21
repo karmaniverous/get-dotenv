@@ -2,6 +2,7 @@
  * #102: `ensureAwsSession` gives a plugin mounted beside `aws` the
  * invocation's AWS session. The AWS CLI is stubbed: nothing reaches AWS.
  */
+import { Command } from '@commander-js/extra-typings';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { GetDotenvCli } from '@/src/cliHost';
@@ -9,6 +10,7 @@ import { definePlugin } from '@/src/cliHost/definePlugin';
 
 import { runFixtureCli } from '../../../test/support/fixtureCli';
 import { awsPlugin, ensureAwsSession } from '.';
+import { registerAwsPlugin } from './ensureAwsSession';
 import type { AwsPluginConfig } from './types';
 
 type Env = Record<string, string | undefined>;
@@ -254,6 +256,15 @@ describe('ensureAwsSession (#102)', () => {
     expect(calls[1]).toEqual(calls[0]);
     expect(exportCalls()).toHaveLength(1);
     expect(probes.flat()).not.toContain('ignored');
+  });
+
+  it('throws a clear error when the aws plugin is mounted under a non-host root', async () => {
+    const root = new Command('plain');
+    const mount = root.command('aws');
+    registerAwsPlugin(mount as never, awsPlugin());
+    await expect(ensureAwsSession(mount)).rejects.toThrow(
+      /not a GetDotenvCli host/,
+    );
   });
 
   it('is exported from the plugins barrel and the aws subpath', async () => {

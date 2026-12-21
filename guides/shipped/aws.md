@@ -191,8 +191,8 @@ export const devPlugin = () =>
       cli.action(async () => {
         const session = await ensureAwsSession(cli);
         if (!session) return; // no aws plugin mounted
-        // session.context: profile, region and, unless the session is
-        // profile-based or strategy is 'none', exported credentials.
+        // session.context.credentials is absent for a profile-based session,
+        // with strategy 'none', or when none were found.
         // process.env already carries the session; for an explicit spawn env,
         // layer session.env (keys it removes are undefined) over yours.
       });
@@ -206,7 +206,7 @@ export const devPlugin = () =>
 - It never throws for missing credentials: `context.credentials` is then absent (as it is for a profile-based session, where the SDK reads `AWS_PROFILE`).
 - It returns `{ context, env }`: the resolved `AwsContext` (`profile`, `region`, `credentials`) and the entries the session sets or removes (`awsSessionEnv`, also exported).
 
-Call it from an action or an `afterResolve` hook. When the parse in progress renders help (`<cli> dev -h`, or `<cli> dev <child> -h` reaching a `preSubcommand` hook), it returns `undefined` and resolves nothing. Exported role credentials expire: a long-running child holds the credentials of the moment it started.
+Call it from an action, an `afterResolve` hook or a `preSubcommand` hook. When the parse in progress renders help (`<cli> dev -h`, or `<cli> dev <child> -h` reaching a `preSubcommand` hook), it returns `undefined` and resolves nothing. Exported role credentials expire: a long-running child holds the credentials of the moment it started.
 
 ## Session‑only and AWS CLI forwarding
 

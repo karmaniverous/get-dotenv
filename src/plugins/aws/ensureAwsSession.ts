@@ -4,12 +4,16 @@
  */
 import type { CommandUnknownOpts } from '@commander-js/extra-typings';
 
-import { type GetDotenvCliPublic, getRootCommand } from '@/src/cliHost';
+import {
+  GetDotenvCli,
+  type GetDotenvCliPublic,
+  getRootCommand,
+} from '@/src/cliHost';
 import type { ProcessEnv } from '@/src/core';
 
 import type { AwsPlugin } from '.';
 import { awsSessionEnv } from './common';
-import { parsedHelpTarget } from './preSubcommandHook';
+import { parsedHelpTarget } from './helpTarget';
 import { establishAwsSession } from './session';
 import type { AwsContext, AwsPluginConfig } from './types';
 
@@ -74,8 +78,8 @@ export interface EnsuredAwsSession {
  *   renders help (so a `preSubcommand` hook never starts an SSO login for
  *   `<cli> dev <child> -h`).
  *
- * Call it after the host has resolved its context: from an action or an
- * `afterResolve` hook.
+ * Call it after the host has resolved its context: from an action, an
+ * `afterResolve` hook, or a `preSubcommand` hook.
  *
  * @param cli - Any command of the host (typically the caller's own mount or
  *   `thisCommand` of its action).
@@ -101,11 +105,17 @@ export async function ensureAwsSession(
   cli: CommandUnknownOpts,
   overrides?: Partial<AwsPluginConfig>,
 ): Promise<EnsuredAwsSession | undefined> {
-  const root = getRootCommand(cli) as GetDotenvCliPublic;
+  const root = getRootCommand(cli);
   const plugin = mounted.get(root);
-  if (!plugin || parsedHelpTarget(root)) return undefined;
-  const context = await establishAwsSession(root.getCtx(), {
-    ...plugin.readConfig(root),
+  if (!plugin) return undefined;
+  if (!(root instanceof GetDotenvCli))
+    throw new Error(
+      'ensureAwsSession: the root command is not a GetDotenvCli host.',
+    );
+  if (parsedHelpTarget(root)) return undefined;
+  const host = root as unknown as GetDotenvCliPublic;
+  const context = await establishAwsSession(host.getCtx(), {
+    ...plugin.readConfig(host),
     ...overrides,
   });
   return { context, env: awsSessionEnv(context, process.env) };
