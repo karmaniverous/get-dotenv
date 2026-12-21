@@ -10,7 +10,7 @@ import type { ScriptsTable } from './types';
  * inherited object property (`toString`, `constructor`, `__proto__`) is not a
  * script.
  */
-const ownScript = <TShell extends string | boolean>(
+export const ownScript = <TShell extends string | boolean>(
   scripts: ScriptsTable<TShell> | undefined,
   command: string,
 ) =>
