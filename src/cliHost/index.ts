@@ -53,3 +53,10 @@ export {
   type RootOptionsShape,
   type ScriptDef,
 } from './types';
+export {
+  scriptDefSchema,
+  scriptParamNamePattern,
+  scriptParamsSchema,
+  scriptSchema,
+  scriptsTableSchema,
+} from '@/src/schema/scripts';

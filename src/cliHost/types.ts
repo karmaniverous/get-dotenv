@@ -120,6 +120,12 @@ export interface ScriptDef<TShell extends string | boolean = string | boolean> {
   cmd: string;
   /** Shell override for this script. */
   shell?: TShell | undefined;
+  /**
+   * Positional param names. The arguments after the script's name bind to
+   * them in order, and their number must equal the number of params; each
+   * name is available to the command as `{{params.<name>}}`.
+   */
+  params?: string[] | undefined;
 }
 
 /**

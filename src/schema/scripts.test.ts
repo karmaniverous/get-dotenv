@@ -1,0 +1,92 @@
+/**
+ * #103: the shared script schema (root config, CLI options bag, batch plugin
+ * scripts): `params` names, duplicates, and unknown keys dropped.
+ */
+import { describe, expect, it } from 'vitest';
+
+import { batchPluginConfigSchema } from '@/src/plugins/batch/types';
+
+import { getDotenvCliOptionsSchemaRaw } from './getDotenvCliOptions';
+import { getDotenvConfigSchemaRaw } from './getDotenvConfig';
+import { scriptParamsSchema, scriptsTableSchema } from './scripts';
+
+const issues = (result: {
+  success: boolean;
+  error?: { issues: { path: PropertyKey[]; message: string }[] };
+}) =>
+  (result.error?.issues ?? []).map(
+    (i) => `${i.path.map(String).join('.')}: ${i.message}`,
+  );
+
+describe('scriptParamsSchema', () => {
+  it.each([['a'], ['_x'], ['target', 'tag_2'], ['A9']])(
+    'accepts %j',
+    (...names) => {
+      expect(scriptParamsSchema.parse(names)).toEqual(names);
+    },
+  );
+
+  it.each(['1x', 'a-b', '', 'a b', 'é'])('rejects the name %j', (name) => {
+    const res = scriptParamsSchema.safeParse([name]);
+    expect(res.success).toBe(false);
+    expect(issues(res)[0]).toContain(`param name ${JSON.stringify(name)}`);
+  });
+
+  it('rejects a name declared twice, at its second place', () => {
+    expect(issues(scriptParamsSchema.safeParse(['a', 'b', 'a']))).toEqual([
+      '2: param name "a" is declared more than once',
+    ]);
+  });
+});
+
+describe('scripts tables', () => {
+  const bad = { deploy: { cmd: 'git push', params: ['1x', 'b', 'b'] } };
+
+  it.each([
+    ['root config', getDotenvConfigSchemaRaw, { scripts: bad }, 'scripts.'],
+    [
+      'CLI options bag',
+      getDotenvCliOptionsSchemaRaw,
+      { scripts: bad },
+      'scripts.',
+    ],
+    [
+      'batch plugin config',
+      batchPluginConfigSchema,
+      { scripts: bad },
+      'scripts.',
+    ],
+    ['bare table', scriptsTableSchema, bad, ''],
+  ] as const)('%s names the script in each error', (_, schema, input, at) => {
+    expect(issues(schema.safeParse(input))).toEqual([
+      `${at}deploy.params.0: param name "1x" must match ^[A-Za-z_][A-Za-z0-9_]*$`,
+      `${at}deploy.params.2: param name "b" is declared more than once`,
+    ]);
+  });
+
+  it('keeps params and drops unknown keys, so 8.2.1 configs still load', () => {
+    const table = {
+      plain: 'echo hi',
+      obj: { cmd: 'git status', shell: true, description: 'kept out' },
+      deploy: { cmd: 'git push {{params.target}}', params: ['target'] },
+    };
+    const expected = {
+      plain: 'echo hi',
+      obj: { cmd: 'git status', shell: true },
+      deploy: { cmd: 'git push {{params.target}}', params: ['target'] },
+    };
+    expect(getDotenvConfigSchemaRaw.parse({ scripts: table }).scripts).toEqual(
+      expected,
+    );
+    expect(batchPluginConfigSchema.parse({ scripts: table }).scripts).toEqual(
+      expected,
+    );
+  });
+
+  it('still rejects an entry that is neither a string nor { cmd }', () => {
+    expect(scriptsTableSchema.safeParse({ a: 1 }).success).toBe(false);
+    expect(scriptsTableSchema.safeParse({ a: { shell: true } }).success).toBe(
+      false,
+    );
+  });
+});
