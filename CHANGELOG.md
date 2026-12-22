@@ -2,6 +2,8 @@
 
 All notable changes to this project will be documented in this file.
 
+## [8.4.0](https://github.com/karmaniverous/get-dotenv/compare/v8.3.0...v8.4.0) - 2026-12-22
+
 ## [8.3.0](https://github.com/karmaniverous/get-dotenv/compare/v8.2.1...v8.3.0) - 2026-12-21
 
 ### Documentation
@@ -10,6 +12,7 @@ All notable changes to this project will be documented in this file.
 
 ### Miscellaneous Tasks
 
+- Release v8.3.0 ([6805dca](https://github.com/karmaniverous/get-dotenv/commit/6805dcae43ef5895a21d6bfce07380fec905c69f))
 - Remove stray _nm_old rollup binary and ignore it ([bdaf032](https://github.com/karmaniverous/get-dotenv/commit/bdaf03205540f5b6943b63d970b43ed1e64992f2))
 - *(deps)* Update dependencies within peer constraints ([542ba8f](https://github.com/karmaniverous/get-dotenv/commit/542ba8f60c4502f8ccc312315d8415d921bea501))
 
