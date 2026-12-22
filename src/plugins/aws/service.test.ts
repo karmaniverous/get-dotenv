@@ -40,6 +40,12 @@ vi.mock('../../cliHost/exec', () => ({
   ) => runCommandMock(cmd, shell, opts ?? {}).then((exitCode) => exitCode),
 }));
 
+/** Whether the run can log in interactively (#102); tests flip it. */
+let interactive = true;
+vi.mock('./interactive', () => ({
+  loginBlocker: () => (interactive ? undefined : 'CI is set'),
+}));
+
 const baseCfg: AwsPluginConfig = {
   strategy: 'cli-export',
   loginOnDemand: false,
@@ -286,6 +292,53 @@ describe('plugins/aws/service.resolveAwsContext', () => {
       cfg: { ...baseCfg, loginOnDemand: true },
     });
     expect(out.credentials).toEqual({ accessKeyId: 'A', secretAccessKey: 'S' });
+  });
+
+  it('non-interactive (no TTY or CI): skips the SSO login, says so, then uses static keys (#102)', async () => {
+    interactive = false;
+    const stderr = vi
+      .spyOn(process.stderr, 'write')
+      .mockImplementation(() => true);
+    try {
+      const answers: Record<string, string> = {
+        sso_session: 'mysession',
+        aws_access_key_id: 'SA',
+        aws_secret_access_key: 'SS',
+      };
+      runCommandResultMock.mockImplementation((cmd) => {
+        const args = Array.isArray(cmd) ? cmd : cmd.split(/\s+/);
+        if (args[0] !== 'aws' || args[1] !== 'configure')
+          return Promise.resolve({ exitCode: 1, stdout: '', stderr: '' });
+        // export-credentials fails: the profile needs a login.
+        if (args[2] === 'export-credentials')
+          return Promise.resolve({ exitCode: 1, stdout: '', stderr: '' });
+        const key = args[2] === 'get' ? args[3] : undefined;
+        const value = key === undefined ? undefined : answers[key];
+        return Promise.resolve(
+          value === undefined
+            ? { exitCode: 1, stdout: '', stderr: '' }
+            : { exitCode: 0, stdout: value, stderr: '' },
+        );
+      });
+      runCommandMock.mockImplementation(() => Promise.resolve(0));
+      const out = await resolveAwsContext({
+        dotenv: { AWS_PROFILE: 'dev' },
+        cfg: { ...baseCfg, loginOnDemand: true },
+      });
+      const written = stderr.mock.calls.map((c) => String(c[0])).join('');
+      expect(runCommandMock).not.toHaveBeenCalled();
+      expect(written).toContain(
+        "skipping sso login for profile 'dev' (CI is set)",
+      );
+      // The static fallback still runs after the skip.
+      expect(out.credentials).toEqual({
+        accessKeyId: 'SA',
+        secretAccessKey: 'SS',
+      });
+    } finally {
+      interactive = true;
+      stderr.mockRestore();
+    }
   });
 
   it('SSO loginOnDemand retry when export fails and legacy sso_start_url present', async () => {

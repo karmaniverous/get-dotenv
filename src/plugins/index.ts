@@ -6,7 +6,17 @@
  * These plugins are designed to be composed with the CLI host.
  */
 
-export { awsPlugin, getAwsRegion } from './aws';
+export {
+  type AwsContext,
+  type AwsCredentials,
+  awsPlugin,
+  type AwsPluginConfig,
+  awsSessionEnv,
+  ensureAwsSession,
+  type EnsureAwsSessionOptions,
+  type EnsuredAwsSession,
+  getAwsRegion,
+} from './aws';
 export { awsWhoamiPlugin } from './aws/whoami';
 export { batchPlugin } from './batch';
 export { cmdPlugin } from './cmd';

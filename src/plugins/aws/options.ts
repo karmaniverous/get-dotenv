@@ -14,6 +14,7 @@ import type { AwsPlugin } from '.';
 export interface AwsCommandOptionValues extends OptionValues {
   /**
    * Attempt AWS SSO login on-demand when exporting credentials fails and the profile looks SSO.
+   * Skipped when stdin is not a TTY or `CI` is set.
    */
   loginOnDemand?: boolean;
   /**

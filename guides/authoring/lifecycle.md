@@ -329,7 +329,7 @@ Update (DX: no undefined):
 
 afterResolve hooks run once per invocation after the host resolves dotenv context. When the shipped root hooks are used, afterResolve is **scoped to the invoked command path**: only plugins whose realized mount path matches the invoked subcommand path (and their children) run afterResolve. The match uses each plugin's effective namespace, so a plugin mounted with `.use(plugin, { ns })` is matched by its override. Sibling and cousin plugins do not fire.
 
-This means a plugin's afterResolve should only set up state relevant to its own command subtree. It should not assume it runs on every invocation. The shipped aws plugin, for example, only resolves AWS credentials and writes to process.env when an aws or aws/* command is invoked.
+This means a plugin's afterResolve should only set up state relevant to its own command subtree. It should not assume it runs on every invocation. The shipped aws plugin, for example, only resolves AWS credentials and writes to process.env when an aws or aws/* command is invoked. A sibling plugin that needs the AWS session calls `ensureAwsSession(cli)` from `@karmaniverous/get-dotenv/plugins/aws` (see the [aws guide](../shipped/aws.md#sessions-for-sibling-plugins)).
 
 Custom hosts that call resolveAndLoad() without an invokedSubcommand filter get the legacy behavior where all plugins run afterResolve.
 
